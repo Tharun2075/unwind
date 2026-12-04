@@ -12,7 +12,7 @@ from . import graph as g
 from .engine import Engine
 from .explain import explain
 from .recorder import ABSENT, Recorder
-from .theme import paint, use_colour
+from .theme import paint, safe, use_colour
 
 ANSI = re.compile(r"\033\[[0-9;]*[A-Za-z]")
 
@@ -44,7 +44,7 @@ def fmt_table(rows, maxw=48):
 
 
 def _cell(v, maxw):
-    s = "<absent>" if v is ABSENT else ("" if v is None else str(v))
+    s = "<absent>" if v is ABSENT else ("" if v is None else safe(v))
     return s if len(s) <= maxw else s[: maxw - 3] + "..."
 
 
@@ -148,7 +148,7 @@ def cmd_undo(a):
             if isinstance(restore, dict):
                 out(f"  {grp}: row restored ({', '.join(ids)})")
             else:
-                out(f"  {grp}: {expected!r} -> {restore!r}  ({', '.join(ids)})")
+                out(safe(f"  {grp}: {expected!r} -> {restore!r}  ({', '.join(ids)})"))
         if len(rep["applied"]) > a.show:
             out(f"  ... +{len(rep['applied']) - a.show} more")
         out(_counts_line(eng, iid))
@@ -185,7 +185,7 @@ def cmd_review(a):
 def cmd_explain(a):
     conn = g.connect(a.graph, read_only=True)
     try:
-        print(explain(conn, a.write, use_llm=a.llm))
+        print("\n".join(safe(ln) for ln in explain(conn, a.write, use_llm=a.llm).split("\n")))
     except ValueError as e:
         sys.exit(f"unwind: {e}")
     finally:

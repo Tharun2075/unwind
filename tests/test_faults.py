@@ -166,3 +166,18 @@ def test_cli_demo_end_to_end(tmp_path, capsys):
     assert con.execute("SELECT count(*) FROM tickets").fetchone()[0] > 0
     con.close()
     assert os.path.exists(rl)
+
+
+# ---------------------------------------------------------------- terminal safety
+def test_stored_escape_sequences_print_escaped(tmp_path, capsys):
+    b = faults.Box(folder=str(tmp_path))
+    evil = "quote\x1b[31m red\x1b[0m\x07"
+    w, = b.step(faults.P, writes=[(1, "title", evil)])
+    b.outside(1, "title", "hand\x1b[2Jfix")            # outside edit -> REVIEW queue shows current value
+    b.rec.close()
+    db, rl = str(tmp_path / "tickets.db"), str(tmp_path / "unwind.rl")
+    for argv in (["investigate", faults.P], ["review", faults.P], ["explain", w]):
+        assert cli.main(["--db", db, "--graph", rl] + argv) == 0
+    out = capsys.readouterr().out
+    assert "\x1b" not in out and "\x07" not in out
+    assert "\\x1b[31m" in out and "\\x1b[2J" in out

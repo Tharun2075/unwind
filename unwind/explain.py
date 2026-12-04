@@ -11,6 +11,7 @@ for OpenAI set UNWIND_MODEL yourself (fallback gpt-4o-mini).
 import os
 
 from . import graph as g
+from .theme import safe
 
 ANTHROPIC_DEFAULT = "claude-opus-5-5"
 OPENAI_DEFAULT = "gpt-4o-mini"
@@ -32,7 +33,7 @@ def _step(w):
         what = f"restored {tgt} to {w['new']!r}"
     else:
         what = f"set {tgt} from {w['old']!r} to {w['new']!r}"
-    return f"{w['id']} (seq {w['seq']}) {w['agent']} [{w['model']}] {what}"
+    return safe(f"{w['id']} (seq {w['seq']}) {w['agent']} [{w['model']}] {what}")
 
 
 def facts(conn, wid):

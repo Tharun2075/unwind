@@ -6,6 +6,7 @@ Colour is used only when stdout is a TTY and NO_COLOR is not set.
 UNWIND_THEME=light picks the light palette (default: dark, most terminals).
 """
 import os
+import re
 import sys
 
 # Verbatim from the brand lock's LIGHT_RGB / DARK_RGB (only the roles we use).
@@ -49,3 +50,15 @@ def paint(text: str, role: str, enabled: bool) -> str:
     if not enabled or role not in ROLES:
         return text
     return f"\033[{_sgr(role)}m{text}\033[0m"
+
+
+_CTRL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+
+
+def safe(text) -> str:
+    """Escape every C0/C1 control character (tab and newline included) as \\xNN.
+
+    Values come from the target database and may hold anything (an outside edit
+    could store "\\x1b[2J"); every printed value goes through here so stored data
+    can never drive the terminal."""
+    return _CTRL.sub(lambda m: "\\x%02x" % ord(m.group()), str(text))

@@ -2,22 +2,22 @@
 import sys
 import time
 
-from .theme import paint, use_colour
+from .theme import paint, safe, use_colour
 
 HOP_DELAY = 0.120   # seconds per hop; the product's signature effect, keep at 120 ms
 
 
 def _label(r, colour):
-    tgt = r["record"] if r["field"] == "*" else f'{r["record"]}.{r["field"]}'
+    tgt = safe(r["record"] if r["field"] == "*" else f'{r["record"]}.{r["field"]}')
     if r["kind"] == "DELETE":
         change = "deleted"
     else:
-        change = f'{r["old"]!r} -> {r["new"]!r}'
+        change = safe(f'{r["old"]!r} -> {r["new"]!r}')
     verdict = r.get("verdict") or "?"
     vrole = {"REVERT": "revert", "REVIEW": "review"}.get(verdict, "muted")
-    vtxt = verdict if verdict != "REVIEW" else f'REVIEW: {r.get("reason")}'
+    vtxt = safe(verdict if verdict != "REVIEW" else f'REVIEW: {r.get("reason")}')
     role = "bad" if r["hops"] == 0 else "hop"
-    return (f'{paint(r["write"], role, colour)} {paint(r["agent"], "agent", colour)} '
+    return (f'{paint(safe(r["write"]), role, colour)} {paint(safe(r["agent"]), "agent", colour)} '
             f'{r["kind"]} {tgt} {change}  [{paint(vtxt, vrole, colour)}]')
 
 
