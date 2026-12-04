@@ -24,9 +24,12 @@ class Out:
         self.buf = []
         self.colour = use_colour(sys.stdout)
 
-    def __call__(self, s=""):
+    def __call__(self, s="", saved=None):
+        """Print ``s``; keep ``saved`` (default ``s``) in the file copy. Timings go to the
+        terminal only, so the committed demo-output.txt is byte-identical run to run."""
         print(s)
-        self.buf.append(ANSI.sub("", s))
+        if saved is not False:
+            self.buf.append(ANSI.sub("", s if saved is None else saved))
 
     def text(self):
         return "\n".join(self.buf) + "\n"
@@ -48,10 +51,10 @@ def _cell(v, maxw):
     return s if len(s) <= maxw else s[: maxw - 3] + "..."
 
 
-def _open(a):
+def _open(a, clock=None):
     if not os.path.exists(a.db):
         sys.exit(f"unwind: {a.db} not found (run `unwind demo` first, or pass --db)")
-    rec = Recorder(a.db, a.graph)
+    rec = Recorder(a.db, a.graph, clock=clock)
     return rec, Engine(rec)
 
 
@@ -70,12 +73,15 @@ def _counts_line(eng, iid):
             + (f" ({reasons})" if reasons else "") + f", KEEP {c['KEEP']}")
 
 
-def _investigate(out, rec, eng, agent, since, max_hops, animate):
+def _investigate(out, rec, eng, agent, since, max_hops, animate, timing=None):
     t = time.perf_counter()
     iid = eng.investigate(agent, since=since, max_hops=max_hops)
     dt = time.perf_counter() - t
     rows = eng.taint_rows(iid)
-    out(f"Investigated {agent} since seq {since} (max {max_hops} hops) in {dt:.2f} s -> {iid}")
+    head = f"Investigated {agent} since seq {since} (max {max_hops} hops)"
+    out(f"{head} in {dt:.2f} s -> {iid}", saved=f"{head} -> {iid}")
+    if timing is not None:
+        timing["investigate_s"] = round(dt, 3)
     out("")
     lines = tree.show(agent, rows, animate=animate)
     out.buf.extend(ANSI.sub("", ln) for ln in lines)
@@ -86,41 +92,106 @@ def _investigate(out, rec, eng, agent, since, max_hops, animate):
 
 def cmd_demo(a):
     out = Out()
+    timing = {}
     folder = os.path.dirname(os.path.abspath(a.db))
+    graph_path = os.path.join(folder, os.path.basename(a.graph))
+    old_fp, old_copy = _stash_store(graph_path)
     t0 = time.perf_counter()
     m = sim.generate(folder, seed=a.seed, db_name=os.path.basename(a.db), graph_name=os.path.basename(a.graph),
                      results_dir=a.results)
+    timing["generate_s"] = round(time.perf_counter() - t0, 3)
     out(f"unwind {__version__} demo: synthetic help desk, 6 agents, seed {a.seed}")
-    out(f"Generated {m['writes']} recorded writes in {time.perf_counter() - t0:.2f} s -> {a.db} + {a.graph}")
-    rec, eng = _open(a)
+    out(f"Generated {m['writes']} recorded writes in {timing['generate_s']:.2f} s -> {a.db} + {a.graph}",
+        saved=f"Generated {m['writes']} recorded writes -> {a.db} + {a.graph}")
+    rec, eng = _open(a, clock=sim.investigation_clock())
     try:
         since = _since_for_model(rec, sim.BAD_AGENT, sim.BAD_MODEL)
         out(f"{sim.BAD_AGENT} was redeployed as {sim.BAD_MODEL}; its first write under that model is seq {since}.")
         out("")
-        iid = _investigate(out, rec, eng, sim.BAD_AGENT, since, a.max_hops, a.animate)
+        iid = _investigate(out, rec, eng, sim.BAD_AGENT, since, a.max_hops, a.animate, timing)
         t = time.perf_counter()
         rep = eng.undo(iid)
+        timing["undo_s"] = round(time.perf_counter() - t, 3)
         out("")
-        out(f"Undo: {len(rep['applied'])} compare-and-set groups applied, {len(rep['cas_miss'])} misses "
-            f"in {time.perf_counter() - t:.2f} s")
+        msg = f"Undo: {len(rep['applied'])} compare-and-set groups applied, {len(rep['cas_miss'])} misses"
+        out(f"{msg} in {timing['undo_s']:.2f} s", saved=msg)
         out(_counts_line(eng, iid))
         again = eng.undo(iid)
         out(f"Undo again: {len(again['applied'])} applied (idempotent)")
         truth = json.load(open(m["truth_path"]))
         s = stats.compute(rec, eng, truth, iid=iid)
+        timing["taint_query_ms_median"] = stats.time_taint_query(rec, iid)
     finally:
         rec.close()
+    new_fp = store_fingerprint(graph_path)
+    s["store_fingerprint"] = new_fp
+    kept = _restore_if_same(graph_path, old_fp, old_copy, new_fp)
     out("")
     for ln in fmt_table([("measure", "value")] + stats.table(s), maxw=60):
         out(ln)
+    tq = f"Taint query time, median of 7: {timing['taint_query_ms_median']} ms (results/timing.json, not committed)"
+    out(tq, saved=False)
     out("")
+    out(f"Store {a.graph}: content fingerprint {new_fp[:16]}"
+        + (" (same graph as the committed file, kept byte for byte)" if kept else ""),
+        saved=f"Store {a.graph}: content fingerprint {new_fp[:16]}")
     out(f"Next: unwind review {iid}   |   unwind explain <write-id>   |   "
         f"relate -d {os.path.basename(a.graph)} \"MATCH ()-[v:VERDICT]->() RETURN v.kind, count(*)\"")
     rdir = os.path.join(folder, a.results)
     stats.save(s, os.path.join(rdir, "stats.json"))
     with open(os.path.join(rdir, "demo-output.txt"), "w") as f:
         f.write(out.text())
-    out(f"Total demo time {time.perf_counter() - t0:.1f} s; wrote {a.results}/stats.json and {a.results}/demo-output.txt")
+    timing["total_s"] = round(time.perf_counter() - t0, 3)
+    stats.save(timing, os.path.join(rdir, "timing.json"))
+    out(f"Total demo time {timing['total_s']:.1f} s; wrote {a.results}/stats.json, {a.results}/demo-output.txt "
+        f"and {a.results}/timing.json")
+
+
+def store_fingerprint(path):
+    """SHA-256 of the graph's content (every node and relationship with its properties,
+    sorted). Relate's .rl bytes differ run to run (snapshot and WAL layout); the content
+    does not, and this is how we prove it."""
+    import hashlib
+    conn = g.connect(path, read_only=True)
+    try:
+        nodes = g.rows(conn, "MATCH (n) RETURN labels(n) AS l, properties(n) AS p")
+        rels = g.rows(conn, "MATCH (a)-[r]->(b) RETURN type(r) AS t, properties(r) AS p, "
+                            "labels(a) AS la, properties(a) AS pa, labels(b) AS lb, properties(b) AS pb")
+    finally:
+        conn.close()
+    lines = sorted(json.dumps(x, sort_keys=True, default=str) for x in nodes)
+    lines += sorted(json.dumps(x, sort_keys=True, default=str) for x in rels)
+    return hashlib.sha256("\n".join(lines).encode()).hexdigest()
+
+
+def _stash_store(path):
+    """Fingerprint and copy an existing single-file store before the demo replaces it."""
+    if not (os.path.isfile(path) and path.endswith(".rl")):
+        return None, None
+    import shutil
+    import tempfile
+    try:
+        fp = store_fingerprint(path)
+    except Exception:  # unreadable or foreign file: just regenerate
+        return None, None
+    fd, copy = tempfile.mkstemp(suffix=".rl")
+    os.close(fd)
+    shutil.copyfile(path, copy)
+    return fp, copy
+
+
+def _restore_if_same(path, old_fp, old_copy, new_fp):
+    """Keep the previous file byte for byte when the regenerated graph has the same content."""
+    if not old_copy:
+        return False
+    import shutil
+    try:
+        if old_fp == new_fp:
+            shutil.copyfile(old_copy, path)
+            return True
+        return False
+    finally:
+        os.remove(old_copy)
 
 
 def cmd_investigate(a):
@@ -213,6 +284,7 @@ def cmd_stats(a):
         s = stats.compute(rec, eng, truth, agent=a.agent)
     finally:
         rec.close()
+    s["store_fingerprint"] = store_fingerprint(a.graph)
     for ln in fmt_table([("measure", "value")] + stats.table(s), maxw=60):
         print(ln)
     if s["review_reasons"]:

@@ -8,3 +8,6 @@ dist/
 .DS_Store
 *.rl.tmp
 /tmp-*/
+results/timing.json
+.bin/
+*.auth-token

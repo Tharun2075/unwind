@@ -32,14 +32,6 @@ def compute(rec, eng, truth, agent=None, iid=None):
     naive_all = {w["id"] for w in agent_writes if w["agent"] == agent}
     rec_of = {w["id"]: w["record"] for w in agent_writes}
 
-    # timing of the one taint query (median of 7 runs)
-    q = g.taint_query(mh)
-    times = []
-    for _ in range(7):
-        t = time.perf_counter()
-        g.rows(c, q, {"agent": agent, "since": since})
-        times.append(time.perf_counter() - t)
-
     counts = eng.counts(iid)
     undone = g.rows(c, "MATCH (r:Write)-[:UNDID]->(w:Write) RETURN DISTINCT w.id AS w")
     undone = {r["w"] for r in undone}
@@ -71,6 +63,7 @@ def compute(rec, eng, truth, agent=None, iid=None):
         "tainted_found": len(found),
         "tainted_by_hop": by_hop,
         "second_hand_found": len(found) - by_hop.get("0", 0),
+        "max_hop": max((int(h) for h in by_hop), default=0),
         "naive_filter_catches": len(naive & bad),
         "naive_filter_misses": len(bad - naive),
         "naive_filter_without_since_false_positives": len(naive_all - bad),
@@ -87,8 +80,22 @@ def compute(rec, eng, truth, agent=None, iid=None):
         "bad_values_still_live_not_in_review": len(live_bad_not_review),
         "backup_restore_would_destroy_good_writes": len(good_after),
         "backup_restore_would_destroy_human_edits": len(truth.get("human_edits", [])),
-        "taint_query_ms_median": round(statistics.median(times) * 1000, 2),
     }
+
+
+def time_taint_query(rec, iid, runs=7):
+    """Median wall time of the one taint query, in ms. Kept out of stats.json (it
+    changes every run); the demo writes it to results/timing.json."""
+    c = rec.gdb
+    inc = g.rows(c, "MATCH (i:Incident {id: $i}) RETURN i.agent AS a, i.since_seq AS s, i.max_hops AS mh",
+                 {"i": iid})[0]
+    q = g.taint_query(inc["mh"])
+    times = []
+    for _ in range(runs):
+        t = time.perf_counter()
+        g.rows(c, q, {"agent": inc["a"], "since": inc["s"]})
+        times.append(time.perf_counter() - t)
+    return round(statistics.median(times) * 1000, 2)
 
 
 ROWS = [
@@ -99,6 +106,7 @@ ROWS = [
     ("  of which second-hand (hop >= 1)", "second_hand_found"),
     ("Naive SQL filter on agent name catches", "naive_filter_catches"),
     ("Naive SQL filter misses", "naive_filter_misses"),
+    ("Naive filter without the since cut: good writes hit", "naive_filter_without_since_false_positives"),
     ("Records touched directly / tainted", ("records_touched_directly", "records_tainted")),
     ("Precision / recall vs ground truth", ("precision", "recall")),
     ("REVERT / REVIEW / KEEP", ("verdicts.REVERT", "verdicts.REVIEW", "verdicts.KEEP")),
@@ -106,7 +114,8 @@ ROWS = [
     ("Good writes changed by undo", "good_writes_changed_by_undo"),
     ("Bad values still live after undo (all in REVIEW)", "bad_values_still_live"),
     ("Good writes a full backup restore would destroy", "backup_restore_would_destroy_good_writes"),
-    ("Taint query time, median ms", "taint_query_ms_median"),
+    ("Human edits a full backup restore would destroy", "backup_restore_would_destroy_human_edits"),
+    ("Deepest taint chain (hops)", "max_hop"),
 ]
 
 
