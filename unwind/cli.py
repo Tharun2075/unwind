@@ -221,6 +221,8 @@ def cmd_stats(a):
 
 
 def main(argv=None):
+    if hasattr(signal, "SIGPIPE"):  # quiet exit when piped into head
+        signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     p = argparse.ArgumentParser(prog="unwind", description=__doc__)
     p.add_argument("--version", action="version", version=f"unwind {__version__}")
     p.add_argument("--db", default="tickets.db", help="target SQLite database (default tickets.db)")
@@ -265,8 +267,6 @@ def main(argv=None):
     s.set_defaults(fn=cmd_stats)
 
     a = p.parse_args(argv)
-    if hasattr(signal, "SIGPIPE"):  # quiet exit when piped into head
-        signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     try:
         return a.fn(a) or 0
     except ValueError as exc:
