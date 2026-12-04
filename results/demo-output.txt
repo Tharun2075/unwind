@@ -1,0 +1,72 @@
+unwind 0.1.0 demo: synthetic help desk, 6 agents, seed 7
+Generated 1200 recorded writes in 0.49 s -> tickets.db + unwind.rl
+pricer-v2 was redeployed as pricer-v2.1-rc; its first write under that model is seq 703.
+
+Investigated pricer-v2 since seq 703 (max 8 hops) in 0.04 s -> INC-pricer-v2
+
+pricer-v2  (267 tainted writes; hop 0: 134, hop 1: 109, hop 2: 24)
+|-- w00867 pricer-v2 SET ticket:219.price_quote None -> 75798.25  [REVERT]
+|   |-- w00912 summarizer SET ticket:219.title '[P3/triaged] SSO login loops' -> '[P2/triaged/$$$] SSO login loops'  [REVERT]
+|   |   |-- w00925 triage SET ticket:219.priority 'P2' -> 'P4'  [REVERT]
+|   |   |-- w00943 triage SET ticket:219.priority 'P4' -> 'P2'  [REVERT]
+|   |   |-- w00944 triage SET ticket:219.status 'escalated' -> 'triaged'  [REVERT]
+|   |   `-- ... +2 more (2 writes with their subtrees)
+|   |-- w00933 owner-bot SET ticket:219.owner None -> 'desk-finance-approvals'  [REVERT]
+|   `-- w00942 sla-watch SET ticket:219.status 'triaged' -> 'escalated'  [REVERT]
+|-- w01014 pricer-v2 SET ticket:290.price_quote None -> 15819.64  [REVERT]
+|   |-- w01129 summarizer SET ticket:290.title 'Payroll export missing column' -> '[P4/on-track/$$$] Payroll export missing column'  [REVERT]
+|   |   |-- w01156 triage SET ticket:290.priority 'P4' -> 'P3'  [REVERT]
+|   |   |-- w01157 triage SET ticket:290.status 'on-track' -> 'triaged'  [REVERT]
+|   |   |-- w01168 triage SET ticket:290.priority 'P3' -> 'P2'  [REVERT]
+|   |   `-- ... +1 more (1 writes with their subtrees)
+|   `-- w01144 owner-bot SET ticket:290.owner None -> 'desk-finance-approvals'  [REVERT]
+|-- w00911 pricer-v2 SET ticket:146.price_quote 11619.18 -> 16289.76  [REVERT]
+|   |-- w00916 summarizer SET ticket:146.title '[P3/on-track] Monitor flickers at 6 Hz' -> '[P4/on-track/$$$] Monitor flickers at 6 Hz'  [REVERT]
+|   |   |-- w00928 triage SET ticket:146.priority 'P4' -> 'P3'  [REVERT]
+|   |   `-- w00929 triage SET ticket:146.status 'on-track' -> 'triaged'  [REVERT]
+|   |-- w00924 owner-bot SET ticket:146.owner 'desk-hardware' -> 'desk-finance-approvals'  [REVERT]
+|   `-- w00947 sla-watch SET ticket:146.status 'triaged' -> 'escalated'  [REVERT]
+|-- w00962 pricer-v2 SET ticket:56.price_quote 660.81 -> 11047.34  [REVERT]
+|   |-- w00965 summarizer SET ticket:56.title '[P3/triaged] Invoice PDF shows wrong total' -> '[P4/triaged/$$$] Invoice PDF shows wrong total'  [REVERT]
+|   |   `-- w00969 triage SET ticket:56.priority 'P4' -> 'P3'  [REVERT]
+|   |-- w00985 summarizer SET ticket:56.title '[P4/triaged/$$$] Invoice PDF shows wrong total' -> '[P3/triaged/$$$] Invoice PDF shows wrong total'  [REVERT]
+|   |   `-- w00992 triage SET ticket:56.priority 'P3' -> 'P4'  [REVERT]
+|   `-- w00975 owner-bot SET ticket:56.owner 'desk-accounts' -> 'desk-finance-approvals'  [REVERT]
+|-- w01005 pricer-v2 SET ticket:89.price_quote 516.95 -> 51593.28  [REVERT]
+|   |-- w01019 summarizer SET ticket:89.title 'Invoice PDF shows wrong total' -> '[P2/escalated/$$$] Invoice PDF shows wrong total'  [REVERT]
+|   |   |-- w01054 triage SET ticket:89.priority 'P2' -> 'P3'  [REVERT]
+|   |   `-- w01055 triage SET ticket:89.status 'escalated' -> 'triaged'  [REVERT]
+|   |-- w01010 sla-watch SET ticket:89.status 'on-track' -> 'escalated'  [REVERT]
+|   `-- w01034 owner-bot SET ticket:89.owner 'desk-accounts' -> 'desk-finance-approvals'  [REVERT]
+|-- w00704 pricer-v2 SET ticket:272.price_quote 618.93 -> 87129.97  [REVERT]
+|   |-- w00716 summarizer SET ticket:272.title '[P2/triaged] License renewal for design tool' -> '[P2/escalated/$$$] License renewal for design tool'  [REVERT]
+|   |   |-- w00764 triage SET ticket:272.priority 'P2' -> 'P3'  [REVERT]
+|   |   `-- w00765 triage SET ticket:272.status 'escalated' -> 'triaged'  [REVERT]
+|   `-- w00707 sla-watch SET ticket:272.status 'triaged' -> 'escalated'  [REVERT]
+`-- ... +128 more (228 writes with their subtrees)
+
+INC-pricer-v2: REVERT 251 (applied 0), REVIEW 16 (depends-on-deleted 1, later-good-write 4, outside-edit 11), KEEP 231
+
+Undo: 176 compare-and-set groups applied, 0 misses in 0.13 s
+INC-pricer-v2: REVERT 251 (applied 251), REVIEW 16 (depends-on-deleted 1, later-good-write 4, outside-edit 11), KEEP 231
+Undo again: 0 applied (idempotent)
+
+measure                                          | value
+-------------------------------------------------+---------------
+Writes recorded (all agents)                     | 1200
+Bad agent's own bad writes (hop 0)               | 134
+Truly bad writes (ground truth)                  | 267
+Tainted writes found by one Cypher query         | 267
+  of which second-hand (hop >= 1)                | 133
+Naive SQL filter on agent name catches           | 134
+Naive SQL filter misses                          | 133
+Records touched directly / tainted               | 81 / 83
+Precision / recall vs ground truth               | 1.0 / 1.0
+REVERT / REVIEW / KEEP                           | 251 / 16 / 231
+Reverts applied (compare-and-set)                | 251
+Good writes changed by undo                      | 0
+Bad values still live after undo (all in REVIEW) | 1
+Good writes a full backup restore would destroy  | 231
+Taint query time, median ms                      | 3.61
+
+Next: unwind review INC-pricer-v2   |   unwind explain <write-id>   |   relate -d unwind.rl "MATCH ()-[v:VERDICT]->() RETURN v.kind, count(*)"

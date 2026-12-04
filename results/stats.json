@@ -1,0 +1,43 @@
+{
+ "backup_restore_would_destroy_good_writes": 231,
+ "backup_restore_would_destroy_human_edits": 10,
+ "bad_agent": "pricer-v2",
+ "bad_values_still_live": 1,
+ "bad_values_still_live_not_in_review": 0,
+ "direct_bad_writes": 134,
+ "false_negatives": [],
+ "false_positives": [],
+ "good_writes_changed_by_undo": 0,
+ "ground_truth_bad_writes": 267,
+ "incident": "INC-pricer-v2",
+ "max_hops": 8,
+ "naive_filter_catches": 134,
+ "naive_filter_misses": 133,
+ "naive_filter_without_since_false_positives": 197,
+ "precision": 1.0,
+ "recall": 1.0,
+ "records_tainted": 83,
+ "records_touched_directly": 81,
+ "restore_writes": 176,
+ "reverts_applied": 251,
+ "review_reasons": {
+  "depends-on-deleted": 1,
+  "later-good-write": 4,
+  "outside-edit": 11
+ },
+ "second_hand_found": 133,
+ "since_seq": 703,
+ "taint_query_ms_median": 3.61,
+ "tainted_by_hop": {
+  "0": 134,
+  "1": 109,
+  "2": 24
+ },
+ "tainted_found": 267,
+ "total_writes": 1200,
+ "verdicts": {
+  "KEEP": 231,
+  "REVERT": 251,
+  "REVIEW": 16
+ }
+}
