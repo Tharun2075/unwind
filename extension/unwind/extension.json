@@ -1,0 +1,25 @@
+{
+  "kind": "command",
+  "name": "unwind",
+  "version": "0.1.0",
+  "protocol": "2025-06-18",
+  "flags": [
+    {
+      "kind": "string",
+      "name": "agent",
+      "default": "pricer-v2"
+    },
+    {
+      "kind": "integer",
+      "name": "since",
+      "default": 0
+    },
+    {
+      "kind": "integer",
+      "name": "max_hops",
+      "default": 8
+    }
+  ],
+  "commit": "per-batch",
+  "executable": "unwind.py"
+}
