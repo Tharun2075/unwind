@@ -1,6 +1,6 @@
 PY ?= .venv/bin/python
 
-.PHONY: venv demo faults test clean
+.PHONY: venv demo faults test relate-check clean
 
 venv:
 	python3 -m venv .venv && $(PY) -m pip install -q -e '.[test]'
@@ -13,6 +13,9 @@ faults:
 
 test:
 	$(PY) -m pytest -q
+
+relate-check:
+	sh scripts/relate-check.sh unwind.rl results/stats.json
 
 clean:
 	rm -rf tickets.db unwind.rl results/stats.json results/demo-output.txt results/ground_truth.json .pytest_cache
