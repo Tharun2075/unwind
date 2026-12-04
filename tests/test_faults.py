@@ -81,7 +81,7 @@ def test_cypher_taint_equals_python_bfs(world):
     cypher = {r["write"]: r["hops"] for r in world["eng"].taint_rows(world["iid"])}
     assert cypher == hops
     assert set(cypher) == set(world["truth"]["bad_writes"])       # matches ground truth exactly
-    assert max(cypher.values()) >= 2                              # second-hand taint really exists
+    assert max(cypher.values()) >= 4                              # deep second-hand taint (the cascade)
 
 
 def test_undo_is_idempotent(world):
@@ -181,3 +181,22 @@ def test_stored_escape_sequences_print_escaped(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "\x1b" not in out and "\x07" not in out
     assert "\\x1b[31m" in out and "\\x1b[2J" in out
+
+
+# ---------------------------------------------------------------- clean tree after `make demo`
+def test_demo_outputs_byte_identical_run_to_run(tmp_path, capsys):
+    """Committed results must not change when a judge re-runs the demo; timings go to
+    the untracked results/timing.json only."""
+    db, rl = str(tmp_path / "tickets.db"), str(tmp_path / "unwind.rl")
+    files = [tmp_path / "tickets.db", tmp_path / "unwind.rl", tmp_path / "results" / "stats.json",
+             tmp_path / "results" / "demo-output.txt", tmp_path / "results" / "ground_truth.json"]
+    runs = []
+    for _ in range(2):
+        assert cli.main(["--db", db, "--graph", rl, "demo"]) == 0
+        runs.append([f.read_bytes() for f in files])
+    assert runs[0] == runs[1]
+    assert "kept byte for byte" in capsys.readouterr().out
+    timing = json.load(open(tmp_path / "results" / "timing.json"))
+    assert timing["taint_query_ms_median"] > 0
+    s = json.load(open(tmp_path / "results" / "stats.json"))
+    assert "taint_query_ms_median" not in s and s["max_hop"] >= 4
