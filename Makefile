@@ -1,4 +1,5 @@
-PY ?= .venv/bin/python
+# Uses ./.venv if it exists, else the python3 on PATH (e.g. a container or an activated env).
+PY ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 
 .PHONY: venv demo faults test relate-check clean
 
