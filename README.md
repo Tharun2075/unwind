@@ -1,8 +1,12 @@
 # Unwind
 
-**Undo one bad AI agent's writes — and every write that trusted them — without touching good work.**
+**When one AI agent goes bad, Unwind undoes its writes to your shared database, and every write other agents built on them, without touching good work.**
 
-Draft README (wave 1). Built on [Relate](https://pypi.org/project/relate-db/) 1.5.0, the embedded graph database from Neo4j.
+Built on [Relate](https://pypi.org/project/relate-db/) 1.5.0, the embedded graph database from Neo4j.
+
+## Who is this for
+- Teams that run several coding or ops agents that all write to **one shared database** (tickets, orders, CRM rows, config tables).
+- The on-call engineer after an agent incident, who has to answer "what did it break, what else trusted it, and what can I safely put back?"
 
 ## What it is
 Several AI agents share one database. One agent goes bad (here: `pricer-v2` after a redeploy as
@@ -10,26 +14,79 @@ Several AI agents share one database. One agent goes bad (here: `pricer-v2` afte
 new values based on them. Unwind records every write and every read in a Relate graph, finds the
 full blast radius with one Cypher query, and undoes it safely.
 
-What is different from tools that only detect, explain or restore files:
-1. **Active repair on a shared database.** It writes the old values back into the live SQLite table.
-2. **Second-hand taint.** It follows "agent B read what agent A wrote" chains, not just agent A's own rows.
-3. **Compare-and-set that never touches good work.** A value is restored only if it still holds the
-   bad value; anything a good agent or a human changed later goes to a review queue instead.
-4. **A measured before and after.** Every number below comes from `unwind stats`, checked against
-   the simulator's ground truth; none is typed by hand.
+What sets it apart from tools that only detect, explain, or restore files:
+1. **It repairs shared database rows.** It writes the old values back into the live table (SQLite here), field by field.
+2. **It follows taint through other agents.** "Agent B read what agent A wrote, then wrote X" chains,
+   up to 7 hops deep in the demo, not just agent A's own rows.
+3. **It never touches good writes.** A value is restored only if it still holds the bad value (compare-and-set);
+   anything a good agent or a human changed later goes to a review queue instead.
+4. **Every number is measured.** The figures below come from `unwind stats`, checked against the
+   simulator's ground truth; none is typed by hand.
+
+## Why not a backup restore, or `WHERE agent = ...`?
+Measured on the demo run (`results/stats.json`, seed 7, 1,200 writes by 6 agents):
+
+| approach | bad writes fixed (of 282) | good writes destroyed | human edits destroyed |
+|---|---|---|---|
+| Restore the table from before the redeploy (seq 703) | 282 | **216** | **10** |
+| `UPDATE ... WHERE agent = 'pricer-v2' AND seq >= 703` | 142 | 0 | 0 |
+| same filter without the `seq` cut | 142 | **197** hit by mistake | 0 |
+| **Unwind** | 270 reverted + 12 sent to review | **0** | **0** (kept, in review) |
+
+The naive filter misses all **140 second-hand writes**: values other agents wrote after trusting
+`pricer-v2`. Only following the reads finds them.
 
 ## Quick start
 ```bash
+git clone <this repo> unwind && cd unwind
 python3 -m venv .venv && .venv/bin/pip install -e '.[test]'   # Python >= 3.9, one runtime dependency: relate-db==1.5.0
-make demo     # generate the synthetic run, investigate pricer-v2, undo, print the scoreboard (< 1 s)
-make faults   # six fault scenarios, PASS/FAIL table
-make test     # pytest
+make demo           # generate the synthetic run, investigate pricer-v2, undo, print the scoreboard (~1 s)
+make faults         # six fault scenarios, PASS/FAIL table
+make test           # pytest (15 tests)
+make relate-check   # open unwind.rl with the official relate CLI v1.5.0 and count verdicts
 ```
-Then open the store with the Relate CLI:
+`make relate-check` uses a `relate` v1.5.0 already on your PATH, or downloads the official
+v1.5.0 release binary for your OS into `./.bin` and checks its SHA-256 first. Expected output:
+```
+KEEP 216 / REVERT 270 / REVIEW 12
+OK: matches results/stats.json
+```
+To install the CLI yourself instead: `brew install relatedb/tap/relate`, or
+`curl -sSfL https://relatedb.ai/install.sh | bash` (installs the latest release; 1.5.0 at the time of writing),
+or download `relate-<os>-<arch>` from the [v1.5.0 release](https://github.com/relatedb/relate/releases/tag/v1.5.0).
+Then:
 ```bash
-relate -d unwind.rl "MATCH ()-[v:VERDICT]->() RETURN v.kind, count(*)"
-relate -d unwind.rl "MATCH (i:Incident)-[t:TAINTED]->(w:Write) RETURN i.id, t.hops, count(*) ORDER BY t.hops"
+relate -d unwind.rl --read-only "MATCH ()-[v:VERDICT]->() RETURN v.kind, count(*)"
+relate -d unwind.rl --read-only "MATCH (i:Incident)-[t:TAINTED]->(w:Write) RETURN t.hops, count(*) ORDER BY t.hops"
 ```
+`make demo` leaves the git tree clean: the regenerated `tickets.db` and `unwind.rl` have the same
+content as the committed ones, and timings go to the git-ignored `results/timing.json`.
+
+Tested on: macOS 26.4 arm64 (Apple M2 Ultra, Python 3.11.17) and a fresh clone in Linux
+(`python:3.11-slim` container, aarch64, Python 3.11.18): `pip install -e '.[test]' && make demo && make test && make relate-check`
+took 35 s in total including `apt-get install make curl git` (demo 2 s, tests 20 s), with the tree clean afterwards.
+
+## Adopt it in 10 lines
+Route your agents' reads and writes through a `Recorder`; when one goes bad, investigate and undo.
+This is `examples/adopt.py`, run by `tests/test_adopt.py`:
+```python
+with Recorder("shop.db", "shop.rl", table="orders", prefix="order") as rec:  # your DB + a provenance file
+    rec.write("pricer", 1, "price", "0.01")                                  # a bad agent writes a bad price
+    price = rec.read("summarizer", 1, "price")                               # another agent trusts it...
+    rec.write("summarizer", 1, "note", f"bargain at {price}")                # ...and writes on top of it
+    rec.begin_task("summarizer")                                             # next task: nothing read from pricer
+    rec.write("summarizer", 2, "note", "normal order")                       # a good write by the same agent
+    eng = Engine(rec)
+    iid = eng.investigate("pricer")                                          # follow the taint through other agents
+    eng.undo(iid)                                                            # revert only the tainted writes
+    print(eng.counts(iid), [tuple(r) for r in rec.db.execute("SELECT * FROM orders ORDER BY id")])
+```
+Output (the bad price and the note built on it are reverted; the good note stays):
+```
+{'REVERT': 2, 'REVIEW': 0, 'KEEP': 1, 'applied': 2, 'reasons': {}} [(1, '10.00', ''), (2, '20.00', 'normal order')]
+```
+Imports: `from unwind.recorder import Recorder` and `from unwind.engine import Engine`. A write is
+linked to every value the same agent read earlier in the same task (`begin_task` starts a new one).
 
 ## The taint query (the one place the graph matters)
 Every write reachable from the bad agent's writes (at `seq >= $since`) by following `DERIVED_FROM`
@@ -82,33 +139,97 @@ Global options: `--db tickets.db --graph unwind.rl --results results`. Colour on
 
 ## Measured results (seed 7, `make demo`, this repo's `results/stats.json`)
 ```
-measure                                          | value
--------------------------------------------------+---------------
-Writes recorded (all agents)                     | 1200
-Bad agent's own bad writes (hop 0)               | 134
-Truly bad writes (ground truth)                  | 267
-Tainted writes found by one Cypher query         | 267
-  of which second-hand (hop >= 1)                | 133
-Naive SQL filter on agent name catches           | 134
-Naive SQL filter misses                          | 133
-Records touched directly / tainted               | 81 / 83
-Precision / recall vs ground truth               | 1.0 / 1.0
-REVERT / REVIEW / KEEP                           | 251 / 16 / 231
-Reverts applied (compare-and-set)                | 251
-Good writes changed by undo                      | 0
-Bad values still live after undo (all in REVIEW) | 1
-Good writes a full backup restore would destroy  | 231
-Taint query time, median ms                      | 3.61
+measure                                             | value
+----------------------------------------------------+---------------
+Writes recorded (all agents)                        | 1200
+Bad agent's own bad writes (hop 0)                  | 142
+Truly bad writes (ground truth)                     | 282
+Tainted writes found by one Cypher query            | 282
+  of which second-hand (hop >= 1)                   | 140
+Naive SQL filter on agent name catches              | 142
+Naive SQL filter misses                             | 140
+Naive filter without the since cut: good writes hit | 197
+Records touched directly / tainted                  | 86 / 90
+Precision / recall vs ground truth                  | 1.0 / 1.0
+REVERT / REVIEW / KEEP                              | 270 / 12 / 216
+Reverts applied (compare-and-set)                   | 270
+Good writes changed by undo                         | 0
+Bad values still live after undo (all in REVIEW)    | 2
+Good writes a full backup restore would destroy     | 216
+Human edits a full backup restore would destroy     | 10
+Deepest taint chain (hops)                          | 7
 ```
+Taint by hop: 142 / 103 / 23 / 5 / 3 / 2 / 3 / 1 writes at hop 0 to 7. The taint query takes
+about 4 ms (median of 7 runs on an Apple M2 Ultra; written to `results/timing.json`, not committed,
+so the tree stays clean).
+
 Honest reading of these numbers:
 - Precision and recall are 1.0 because in the simulator **every read goes through the recorder**.
   In a real system, any read that is not recorded is an edge Unwind cannot see.
-- Chains in this synthetic run are shallow: 134 direct, 109 at one hop, 24 at two hops, none deeper.
-- The naive filter `WHERE agent = 'pricer-v2' AND seq >= since` finds the 134 direct writes and misses
-  all 133 second-hand ones; without the `since` cut it would also hit 197 good writes made before the redeploy.
-- "Backup restore" = restore the table to its state before seq 703 (the first write by `pricer-v2.1-rc`): it would destroy all 231 good
-  writes made since, plus 10 human edits.
-- The one bad value still live after undo is in the review queue (`depends-on-deleted`), on purpose.
+- Most taint is near the source (245 of 282 writes at hop 0 or 1). The simulator also scripts one
+  cascade along linked tickets (price -> SLA flag -> summary -> priority on the next ticket, and so on),
+  which gives the 4- to 7-hop chains; `tests/test_faults.py` asserts a chain of at least 4 hops.
+- The naive filter `WHERE agent = 'pricer-v2' AND seq >= since` finds the 142 direct writes and misses
+  all 140 second-hand ones; without the `since` cut it would also hit 197 good writes made before the redeploy.
+- "Backup restore" = restore the table to its state before seq 703 (the first write by `pricer-v2.1-rc`):
+  it would destroy all 216 good writes made since, plus 10 human edits.
+- The 12 REVIEW items: 6 `outside-edit` (a human already fixed the price by hand), 4 `later-good-write`,
+  2 `depends-on-deleted`. Two bad values stay live after undo, both in the review queue, on purpose.
+
+## Explore the store in Neo4j Browser
+`relate serve` speaks Bolt, so the hosted Neo4j Browser can open the demo store read-only:
+```bash
+relate serve -d unwind.rl --read-only --bolt 7687 --auth neo4j:unwind-demo
+```
+Open https://browser.neo4j.io, pick `bolt://` in the protocol list (not the default `neo4j+s://`),
+connect to `localhost:7687` as `neo4j` / `unwind-demo`. Chrome then asks to **allow access to devices
+on your local network**: click Allow, or the connection fails with `ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS`.
+Three queries to start with:
+```cypher
+// 1. Taint tree: chains of 4+ hops from pricer-v2's bad writes to the agents that built on them
+MATCH p = (:Agent {name: "pricer-v2"})-[:WROTE]->(bad:Write)<-[:DERIVED_FROM*1..8]-(w:Write)<-[:WROTE]-(:Agent)
+WHERE bad.seq >= 703 AND length(p) >= 6
+RETURN p LIMIT 3
+
+// 2. Review queue: what a human must look at, and why
+MATCH (:Incident {id: "INC-pricer-v2"})-[v:VERDICT {kind: "REVIEW"}]->(w:Write)
+RETURN w.id AS write, w.record AS record, w.field AS field, v.reason AS reason, v.later_agent AS later_by
+ORDER BY reason, write
+
+// 3. Who trusted whom: tainted writes by agent, and whose tainted value each one read
+MATCH (i:Incident {id: "INC-pricer-v2"})-[:TAINTED]->(w:Write)-[:DERIVED_FROM]->(src:Write)<-[:TAINTED]-(i),
+      (a:Agent)-[:WROTE]->(src), (b:Agent)-[:WROTE]->(w)
+RETURN b.name AS agent, a.name AS trusted, count(*) AS tainted_writes ORDER BY tainted_writes DESC
+```
+Query 1 returns 3 paths of 4 hops (12 nodes); query 2 returns the 12 REVIEW items; query 3's top
+rows are `sla-watch` and `summarizer` trusting `pricer-v2` (35 each), then `owner-bot` (29).
+All three also run in the CLI: `relate -d unwind.rl --read-only "<query>"`.
+
+## Ask it from an AI agent (MCP)
+`relate serve` is also an MCP server. Add it to any MCP client (Claude Code, Claude Desktop, an IDE):
+```json
+{"mcpServers": {"unwind": {"command": "relate", "args": ["serve", "-d", "/path/to/unwind.rl", "--read-only", "--mcp", "stdio"]}}}
+```
+It offers two tools, `read_cypher` and `get_schema`. `scripts/mcp_taint.py` makes the call an agent
+would make, with the official MCP Python SDK (`pip install -e '.[mcp]'`, Python 3.10+):
+```
+$ python scripts/mcp_taint.py
+tools: read_cypher, get_schema
+call: read_cypher {"statement": "MATCH (:Agent {name: $agent})-[:WROTE]->(bad:Write)<-[:DERIVED_FROM*0..8]-(w:Write) WHERE bad.seq >= $since RETURN count(DISTINCT w) AS tainted", "parameters": {"agent": "pricer-v2", "since": 703}}
+rows: [{"tainted": 282}] error: None
+```
+
+## Native Relate extension
+`extension/unwind/` is a Relate extension (scaffolded with `relate extension init unwind --lang py`,
+standard library only) that reports the taint tree by hop and the stored verdicts from inside `relate run`.
+It only reads.
+```bash
+relate extension check extension/unwind        # manifest, spawn, MCP handshake, tools/list: ok
+relate extension install unwind --from extension/unwind
+relate run unwind --since 703 -d unwind.rl
+# unwind: pricer-v2 since seq 703: 282 tainted writes (by hop 0:142 / 1:103 / 2:23 / 3:5 / 4:3 / 5:2 / 6:3 / 7:1); verdicts KEEP 216 / REVERT 270 / REVIEW 12
+```
+Flags: `--agent` (default `pricer-v2`), `--since` (default 0), `--max_hops` (default 8).
 
 ## Fault scenarios (`unwind faults`, also asserted in `tests/test_faults.py`)
 | scenario | what is checked | result |
@@ -137,11 +258,13 @@ with the `relate` CLI for audit. Connection: `relate.connect(path)`; read-only c
 (preferred) or `OPENAI_API_KEY`. Model: `UNWIND_MODEL` (default `claude-opus-5-5` for Anthropic,
 `gpt-4o-mini` for OpenAI). Install with `pip install -e '.[anthropic]'` or `'.[openai]'`.
 No key, a missing SDK, or any API error falls back to the rule-based text; it never fails the command.
+`.env.example` lists the three variables, all optional; export them (Unwind does not load `.env` files).
 
 ## Libraries and licences
 - relate-db 1.5.0 (Apache-2.0), the only runtime dependency
 - Python standard library: sqlite3, argparse, json
-- optional: anthropic (MIT), openai (Apache-2.0); tests: pytest (MIT)
+- optional: anthropic (MIT), openai (Apache-2.0), mcp (MIT, for `scripts/mcp_taint.py`); tests: pytest (MIT)
+- `relate` CLI v1.5.0 (Apache-2.0), only for `make relate-check`, `relate serve` and the extension
 
 Unwind itself is MIT (see LICENSE).
 
@@ -151,3 +274,7 @@ Unwind itself is MIT (see LICENSE).
 - Tested with one process per store; concurrent writers were not tested.
 - The output is information to help a person decide, not advice; REVIEW items need a human.
 - AI-assisted development: built with Claude Code.
+
+## What existed before the hackathon
+Nothing. All code, data and text in this repo were written from 2026-12-04 onward, for the
+Relate by Neo4j Hackathon.
