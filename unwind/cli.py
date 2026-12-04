@@ -95,7 +95,9 @@ def cmd_demo(a):
     timing = {}
     folder = os.path.dirname(os.path.abspath(a.db))
     graph_path = os.path.join(folder, os.path.basename(a.graph))
+    db_path = os.path.join(folder, os.path.basename(a.db))
     old_fp, old_copy = _stash_store(graph_path)
+    old_db_fp, old_db_copy = _stash_store(db_path, db_fingerprint)
     t0 = time.perf_counter()
     m = sim.generate(folder, seed=a.seed, db_name=os.path.basename(a.db), graph_name=os.path.basename(a.graph),
                      results_dir=a.results)
@@ -126,6 +128,9 @@ def cmd_demo(a):
     new_fp = store_fingerprint(graph_path)
     s["store_fingerprint"] = new_fp
     kept = _restore_if_same(graph_path, old_fp, old_copy, new_fp)
+    # SQLite stamps its own library version into the file header, so another SQLite build
+    # (another OS) writes different bytes for the same rows: same content -> keep the old bytes.
+    _restore_if_same(db_path, old_db_fp, old_db_copy, db_fingerprint(db_path))
     out("")
     for ln in fmt_table([("measure", "value")] + stats.table(s), maxw=60):
         out(ln)
@@ -164,17 +169,28 @@ def store_fingerprint(path):
     return hashlib.sha256("\n".join(lines).encode()).hexdigest()
 
 
-def _stash_store(path):
-    """Fingerprint and copy an existing single-file store before the demo replaces it."""
-    if not (os.path.isfile(path) and path.endswith(".rl")):
+def db_fingerprint(path):
+    """SHA-256 of a SQLite file's content (its SQL dump), independent of the SQLite build."""
+    import hashlib
+    import sqlite3
+    conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    try:
+        return hashlib.sha256("\n".join(conn.iterdump()).encode()).hexdigest()
+    finally:
+        conn.close()
+
+
+def _stash_store(path, fingerprint=None):
+    """Fingerprint and copy an existing file before the demo replaces it."""
+    if not os.path.isfile(path):
         return None, None
     import shutil
     import tempfile
     try:
-        fp = store_fingerprint(path)
+        fp = (fingerprint or store_fingerprint)(path)
     except Exception:  # unreadable or foreign file: just regenerate
         return None, None
-    fd, copy = tempfile.mkstemp(suffix=".rl")
+    fd, copy = tempfile.mkstemp(suffix=os.path.splitext(path)[1])
     os.close(fd)
     shutil.copyfile(path, copy)
     return fp, copy
