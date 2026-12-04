@@ -1,0 +1,128 @@
+"""Ground-truth scoreboard. Every number is measured from the stores and the
+simulator's ground_truth.json; nothing is typed by hand."""
+import json
+import statistics
+import time
+
+from . import graph as g
+from .recorder import _same, parse_field_key, value_on
+
+
+def compute(rec, eng, truth, agent=None, iid=None):
+    c = rec.gdb
+    agent = agent or truth["bad_agent"]
+    iid = iid or eng.resolve_incident(agent)
+    inc = g.rows(c, "MATCH (i:Incident {id: $i}) RETURN i.since_seq AS since, i.max_hops AS mh", {"i": iid})[0]
+    since, mh = inc["since"], inc["mh"]
+    bad = set(truth["bad_writes"])
+    direct_truth = set(truth["direct_bad_writes"])
+
+    agent_writes = g.rows(c, "MATCH (a:Agent)-[:WROTE]->(w:Write) WHERE a.name <> $sys "
+                             "RETURN w.id AS id, w.seq AS seq, w.record AS record, a.name AS agent",
+                          {"sys": g.SYSTEM_AGENT})
+    total = len(agent_writes)
+    taint = eng.taint_rows(iid)
+    found = {r["write"] for r in taint}
+    by_hop = {}
+    for r in taint:
+        by_hop[str(r["hops"])] = by_hop.get(str(r["hops"]), 0) + 1
+
+    # naive SQL-style filter: WHERE agent = '<bad agent>' AND seq >= since
+    naive = {w["id"] for w in agent_writes if w["agent"] == agent and w["seq"] >= since}
+    naive_all = {w["id"] for w in agent_writes if w["agent"] == agent}
+    rec_of = {w["id"]: w["record"] for w in agent_writes}
+
+    # timing of the one taint query (median of 7 runs)
+    q = g.taint_query(mh)
+    times = []
+    for _ in range(7):
+        t = time.perf_counter()
+        g.rows(c, q, {"agent": agent, "since": since})
+        times.append(time.perf_counter() - t)
+
+    counts = eng.counts(iid)
+    undone = g.rows(c, "MATCH (r:Write)-[:UNDID]->(w:Write) RETURN DISTINCT w.id AS w")
+    undone = {r["w"] for r in undone}
+    restores = g.rows(c, "MATCH (r:Write {kind: 'RESTORE'}) RETURN count(r) AS n")[0]["n"]
+
+    # bad values still live: a ground-truth-bad write that is still the last word on a field
+    writes, by_field, *_ = eng._load()
+    review = {r["w"] for r in g.rows(c, "MATCH (:Incident {id: $i})-[v:VERDICT {kind: 'REVIEW'}]->(w:Write) "
+                                        "RETURN w.id AS w", {"i": iid})}
+    live_bad, live_bad_not_review = set(), set()
+    for key, hist in by_field.items():
+        last = hist[-1]
+        if last["id"] in bad:
+            _, rid, col = parse_field_key(key)
+            if _same(rec.current(rid, col), value_on(last, col)):
+                live_bad.add(last["id"])
+                if last["id"] not in review:
+                    live_bad_not_review.add(last["id"])
+
+    good_after = [w for w in agent_writes if w["seq"] >= since and w["id"] not in bad]
+    tp = len(found & bad)
+    prec = tp / len(found) if found else 0.0
+    rcl = tp / len(bad) if bad else 1.0
+    return {
+        "incident": iid, "bad_agent": agent, "since_seq": since, "max_hops": mh,
+        "total_writes": total,
+        "direct_bad_writes": len(direct_truth),
+        "ground_truth_bad_writes": len(bad),
+        "tainted_found": len(found),
+        "tainted_by_hop": by_hop,
+        "second_hand_found": len(found) - by_hop.get("0", 0),
+        "naive_filter_catches": len(naive & bad),
+        "naive_filter_misses": len(bad - naive),
+        "naive_filter_without_since_false_positives": len(naive_all - bad),
+        "records_touched_directly": len({rec_of[w] for w in direct_truth}),
+        "records_tainted": len({rec_of[w] for w in found}),
+        "precision": round(prec, 4), "recall": round(rcl, 4),
+        "false_positives": sorted(found - bad), "false_negatives": sorted(bad - found),
+        "verdicts": {"REVERT": counts["REVERT"], "REVIEW": counts["REVIEW"], "KEEP": counts["KEEP"]},
+        "review_reasons": counts["reasons"],
+        "reverts_applied": counts["applied"],
+        "restore_writes": restores,
+        "good_writes_changed_by_undo": len(undone - bad),
+        "bad_values_still_live": len(live_bad),
+        "bad_values_still_live_not_in_review": len(live_bad_not_review),
+        "backup_restore_would_destroy_good_writes": len(good_after),
+        "backup_restore_would_destroy_human_edits": len(truth.get("human_edits", [])),
+        "taint_query_ms_median": round(statistics.median(times) * 1000, 2),
+    }
+
+
+ROWS = [
+    ("Writes recorded (all agents)", "total_writes"),
+    ("Bad agent's own bad writes (hop 0)", "direct_bad_writes"),
+    ("Truly bad writes (ground truth)", "ground_truth_bad_writes"),
+    ("Tainted writes found by one Cypher query", "tainted_found"),
+    ("  of which second-hand (hop >= 1)", "second_hand_found"),
+    ("Naive SQL filter on agent name catches", "naive_filter_catches"),
+    ("Naive SQL filter misses", "naive_filter_misses"),
+    ("Records touched directly / tainted", ("records_touched_directly", "records_tainted")),
+    ("Precision / recall vs ground truth", ("precision", "recall")),
+    ("REVERT / REVIEW / KEEP", ("verdicts.REVERT", "verdicts.REVIEW", "verdicts.KEEP")),
+    ("Reverts applied (compare-and-set)", "reverts_applied"),
+    ("Good writes changed by undo", "good_writes_changed_by_undo"),
+    ("Bad values still live after undo (all in REVIEW)", "bad_values_still_live"),
+    ("Good writes a full backup restore would destroy", "backup_restore_would_destroy_good_writes"),
+    ("Taint query time, median ms", "taint_query_ms_median"),
+]
+
+
+def _get(s, k):
+    if isinstance(k, tuple):
+        return " / ".join(str(_get(s, x)) for x in k)
+    if "." in k:
+        a, b = k.split(".")
+        return s[a][b]
+    return s[k]
+
+
+def table(s):
+    return [(label, _get(s, k)) for label, k in ROWS]
+
+
+def save(s, path):
+    with open(path, "w") as f:
+        json.dump(s, f, indent=1, sort_keys=True)
