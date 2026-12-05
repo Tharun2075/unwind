@@ -4,7 +4,7 @@ import json
 import statistics
 import time
 
-from . import graph as g
+from . import answers, graph as g
 from .recorder import _same, parse_field_key, value_on
 
 
@@ -80,6 +80,11 @@ def compute(rec, eng, truth, agent=None, iid=None):
         "bad_values_still_live_not_in_review": len(live_bad_not_review),
         "backup_restore_would_destroy_good_writes": len(good_after),
         "backup_restore_would_destroy_human_edits": len(truth.get("human_edits", [])),
+        # path-pattern answers (unwind/queries/*.cypher), same text `make graph-answers` runs
+        "review_downstream": {r["write"]: r["downstream"] for r in answers.review_queue(c, iid)},
+        "agent_contamination": {r["agent"]: {k: r[k] for k in ("first_hop", "deepest_hop", "tainted_writes",
+                                                                "all_writes")}
+                                for r in answers.contamination(c, iid)},
     }
 
 

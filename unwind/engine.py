@@ -18,7 +18,7 @@ KEEP    untainted writes since the incident start. Never changed.
 """
 import json
 
-from . import graph as g
+from . import answers, graph as g
 from .recorder import ABSENT, Recorder, old_on, parse_field_key, value_on, _same
 
 DEFAULT_MAX_HOPS = 8
@@ -297,7 +297,9 @@ class Engine:
         return res
 
     def review(self, ref: str):
+        """The human review queue, most downstream damage first (ties by seq)."""
         iid = self.resolve_incident(ref)
+        down = {r["write"]: r["downstream"] for r in answers.review_queue(self.g, iid)}
         out = []
         for r in g.rows(self.g, """
                 MATCH (:Incident {id: $id})-[v:VERDICT {kind: 'REVIEW'}]->(w:Write)<-[:WROTE]-(a:Agent)
@@ -317,7 +319,9 @@ class Engine:
             r["later_value"] = _dec(r["later_value"]) if r["later_value"] is not None else None
             if r["wkind"] == "DELETE":
                 r["bad"] = "<deleted>"
+            r["downstream"] = down.get(r["write"], 0)
             out.append(r)
+        out.sort(key=lambda r: -r["downstream"])
         return iid, out
 
     def taint_rows(self, iid: str):

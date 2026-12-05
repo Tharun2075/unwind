@@ -3,11 +3,12 @@ undo never changes good work, and a compare-and-set miss goes to REVIEW."""
 import json
 import os
 import sqlite3
+import subprocess
 from collections import deque
 
 import pytest
 
-from unwind import cli, faults, sim
+from unwind import answers, cli, faults, sim, stats
 from unwind import graph as g
 from unwind.engine import CAS_MISS, Engine
 from unwind.recorder import Recorder, parse_field_key
@@ -200,3 +201,117 @@ def test_demo_outputs_byte_identical_run_to_run(tmp_path, capsys):
     assert timing["taint_query_ms_median"] > 0
     s = json.load(open(tmp_path / "results" / "stats.json"))
     assert "taint_query_ms_median" not in s and s["max_hop"] >= 4
+
+
+# ---------------------------------------------------------------- path-pattern answers (make graph-answers)
+def _readers(rec):
+    out = {}
+    for e in g.rows(rec.gdb, "MATCH (a:Write)-[:DERIVED_FROM]->(b:Write) RETURN a.id AS a, b.id AS b"):
+        out.setdefault(e["b"], []).append(e["a"])
+    return out
+
+
+def _bfs(readers, seeds, cap=8):
+    dist = {w: 0 for w in seeds}
+    q = deque(seeds)
+    while q:
+        w = q.popleft()
+        if dist[w] >= cap:
+            continue
+        for r in readers.get(w, []):
+            if r not in dist:
+                dist[r] = dist[w] + 1
+                q.append(r)
+    return dist
+
+
+def test_review_queue_downstream_equals_python_bfs(world):
+    rec, eng, iid = world["rec"], world["eng"], world["iid"]
+    readers = _readers(rec)
+    rows = answers.review_queue(rec.gdb, iid)
+    assert len(rows) == eng.counts(iid)["REVIEW"]
+    for r in rows:
+        assert r["downstream"] == len(_bfs(readers, [r["write"]])) - 1, r["write"]
+    # the engine's review queue uses the same order: most downstream damage first
+    _, queue = eng.review(iid)
+    assert [q["write"] for q in queue] == [r["write"] for r in rows]
+    assert [q["downstream"] for q in queue] == sorted((q["downstream"] for q in queue), reverse=True)
+    assert queue[0]["downstream"] > 0
+
+
+def test_contamination_map_equals_python_bfs(world):
+    rec, iid = world["rec"], world["iid"]
+    who = {r["id"]: r for r in g.rows(rec.gdb, "MATCH (a:Agent)-[:WROTE]->(w:Write) "
+                                               "RETURN w.id AS id, a.name AS agent, w.seq AS seq")}
+    seeds = [w for w, r in who.items() if r["agent"] == sim.BAD_AGENT and r["seq"] >= world["since"]]
+    dist = _bfs(_readers(rec), seeds)
+    want = {}
+    for w, h in dist.items():
+        a = who[w]["agent"]
+        if h == 0 or a == sim.BAD_AGENT:
+            continue
+        m = want.setdefault(a, {"first_hop": h, "deepest_hop": h, "tainted_writes": 0})
+        m["first_hop"], m["deepest_hop"] = min(m["first_hop"], h), max(m["deepest_hop"], h)
+        m["tainted_writes"] += 1
+    got = {r["agent"]: {k: r[k] for k in ("first_hop", "deepest_hop", "tainted_writes")}
+           for r in answers.contamination(rec.gdb, iid)}
+    assert got == want
+    s = stats.compute(rec, world["eng"], world["truth"], iid=iid)
+    assert sum(m["tainted_writes"] for m in got.values()) == s["second_hand_found"]
+
+
+def test_why_path_names_the_conflicting_later_write(world):
+    rec, eng, iid = world["rec"], world["eng"], world["iid"]
+    _, queue = eng.review(iid)
+    later = [q for q in queue if q["reason"] == "later-good-write"]
+    assert later
+    for q in later:
+        path = answers.why_path(rec.gdb, iid, q["write"])
+        assert path[0] == sim.BAD_AGENT
+        assert path[-1] == q["later_agent"]                     # the agent that wrote after it
+        assert path[-2].startswith(q["later_write"] + " ")      # the conflicting later write itself
+        assert path[-3] == q["field"]                           # through the shared field
+        assert any(p.startswith(q["write"] + " ") for p in path)
+
+
+def test_committed_graph_answers_match_stats_and_cli():
+    """results/graph-answers.txt (relate CLI output) carries the numbers in results/stats.json."""
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    s = json.load(open(os.path.join(root, "results", "stats.json")))
+    txt = open(os.path.join(root, "results", "graph-answers.txt")).read()
+    for w, n in s["review_downstream"].items():
+        assert any(ln.startswith(w + ",") and ln.endswith("," + str(n)) for ln in txt.splitlines()), w
+    for a, m in s["agent_contamination"].items():
+        assert f"{a},{m['first_hop']},{m['deepest_hop']},{m['tainted_writes']},{m['all_writes']}" in txt
+    rl = os.path.join(root, ".bin", "relate")
+    if not os.path.exists(rl):
+        pytest.skip("relate CLI not in ./.bin (make relate-check downloads it)")
+    out = os.path.join(root, "build", "graph-answers.check.txt") if os.path.isdir(os.path.join(root, "build")) \
+        else None
+    if out is None:
+        pytest.skip("no build/ folder for the CLI re-run")
+    subprocess.run(["sh", "scripts/graph-answers.sh", "unwind.rl", out], cwd=root, check=True, capture_output=True)
+    assert open(out).read() == txt
+    os.remove(out)
+
+
+def test_two_incident_overlap_one_query(tmp_path):
+    """Writes tainted by two incidents, each with its own path back to its bad agent, in one query."""
+    b = faults.Box(folder=str(tmp_path))
+    try:
+        wp, = b.step(faults.P, writes=[(1, "price_quote", 55555.0)])
+        wq, = b.step(faults.Q, writes=[(2, "price_quote", 44444.0)])
+        ws, = b.step("sla-watch", reads=[(1, "price_quote"), (2, "price_quote")], writes=[(3, "status", "x")])
+        b.step("summarizer", reads=[(1, "price_quote")], writes=[(4, "status", "y")])
+        b.eng.investigate(faults.P)
+        b.eng.investigate(faults.Q)
+        rows = g.rows(b.rec.gdb, """
+            MATCH (i1:Incident)-[:TAINTED]->(w:Write)<-[:TAINTED]-(i2:Incident) WHERE i1.id < i2.id
+            MATCH p1 = (a1:Agent)-[:WROTE]->(:Write)<-[:DERIVED_FROM*0..8]-(w) WHERE a1.name = i1.agent
+            MATCH p2 = (a2:Agent)-[:WROTE]->(:Write)<-[:DERIVED_FROM*0..8]-(w) WHERE a2.name = i2.agent
+            RETURN w.id AS w, i1.id AS i1, i2.id AS i2,
+                   [n IN nodes(p1) | coalesce(n.name, n.id)] AS via1, [n IN nodes(p2) | coalesce(n.name, n.id)] AS via2""")
+        assert [(r["w"], r["i1"], r["i2"]) for r in rows] == [(ws, f"INC-{faults.P}", f"INC-{faults.Q}")]
+        assert rows[0]["via1"] == [faults.P, wp, ws] and rows[0]["via2"] == [faults.Q, wq, ws]
+    finally:
+        b.close()

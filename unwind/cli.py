@@ -251,10 +251,12 @@ def cmd_review(a):
     rec, eng = _open(a)
     try:
         iid, rows = eng.review(a.incident)
-        out(f"{iid}: {len(rows)} write(s) need a human (never changed automatically)")
-        tbl = [("write", "field", "reason", "bad value", "current", "later write by", "later value", "also in")]
+        out(f"{iid}: {len(rows)} write(s) need a human (never changed automatically); "
+            "most downstream writes first")
+        tbl = [("write", "downstream", "field", "reason", "bad value", "current", "later write by", "later value",
+                "also in")]
         for r in rows:
-            tbl.append((r["write"], r["field"], r["reason"], r["bad"], r["current"],
+            tbl.append((r["write"], r["downstream"], r["field"], r["reason"], r["bad"], r["current"],
                         r["later_agent"] or "", r["later_value"] if r["later_write"] else "",
                         ",".join(r["also"] or [])))
         for ln in fmt_table(tbl, maxw=40):

@@ -24,3 +24,6 @@ unwind = "unwind.cli:main"
 
 [tool.setuptools]
 packages = ["unwind"]
+
+[tool.setuptools.package-data]
+unwind = ["queries/*.cypher"]

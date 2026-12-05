@@ -140,6 +140,10 @@ WITH RECURSIVE taint(id, hops) AS (
 )
 SELECT id, min(hops) FROM taint GROUP BY id;
 ```
+The CTE is the right tool for the closure. The questions below are harder in SQL not because it cannot
+answer them, but because each one needs the recursion plus extra joins (paths kept as arrays, a second
+pass over the same field), while in Cypher each is one pattern.
+
 The closure is not what the graph adds here. What it adds in this entry:
 - **Typed relationships.** `WROTE`, `ON`, `OF`, `DERIVED_FROM` and `UNDID` are named edges, so the
   query above reads as the question itself; there is no join table per relationship to keep in sync.
@@ -150,6 +154,55 @@ The closure is not what the graph adds here. What it adds in this entry:
   "why was this reverted?" is answered by a path, not by re-running a recursion (picture below).
 - **One file, three readers.** The same `unwind.rl` opens in the `unwind` CLI, the `relate` CLI,
   Neo4j Browser (`relate serve`, see below) and an AI agent over MCP, with no export step.
+
+### Questions the graph answers in one query
+`make graph-answers` runs three path queries from `unwind/queries/` with the official
+`relate -d unwind.rl --read-only` and writes the output to `results/graph-answers.txt`. The numbers are
+also in `results/stats.json` (`review_downstream`, `agent_contamination`); `tests/test_faults.py` checks
+each one against a plain Python walk of the same edges.
+
+**1. Which REVIEW item should a human look at first?** Rank each REVIEW verdict by how many later writes
+were derived from it:
+```cypher
+MATCH (:Incident {id:$iid})-[v:VERDICT {kind:'REVIEW'}]->(w:Write)
+OPTIONAL MATCH (d:Write)-[:DERIVED_FROM*1..8]->(w)
+RETURN w.id AS write, w.field AS field, v.reason AS reason, count(DISTINCT d) AS downstream
+ORDER BY downstream DESC, write
+```
+Observed: `w00852,status,later-good-write,19`, then `w00828` (7) and `w00926` (5); 6 of the 12 have 0.
+This changes the repair: `unwind review` lists the queue in this order (most downstream writes first, a
+`downstream` column beside each), so the one decision that settles 19 later writes comes first.
+
+**2. How deep did the bad values get into each agent?** Per agent, the shortest and longest chain from
+the bad agent's writes, and how many of its writes are tainted:
+```cypher
+MATCH q = (src:Agent)-[:WROTE]->(bad:Write)<-[:DERIVED_FROM*1..8]-(t:Write)<-[:WROTE]-(:Agent {name: agent})
+WHERE src.name = i.agent AND bad.seq >= i.since_seq AND agent <> i.agent
+WITH agent, all_writes, t, min(length(q)) - 2 AS hop
+RETURN agent, min(hop) AS first_hop, max(hop) AS deepest_hop, count(t) AS tainted_writes, all_writes
+```
+(abridged; the full query also counts `all_writes`). Observed: `summarizer 1,6,42,81`,
+`sla-watch 1,5,39,83`, `owner-bot 1,6,33,74`, `dedup 1,1,4,4`, `triage 2,7,22,114`. The tainted counts add
+up to the 140 writes found only through reads. It tells the operator which agents to re-check and that
+`triage` was never fed directly (first hop 2). It is a report; the engine's verdicts do not use it.
+
+**3. Why is this write in REVIEW and not REVERT?** One path from the bad agent, through the write, to the
+later untainted write on the same field that blocks the automatic revert:
+```cypher
+MATCH (i:Incident {id:$iid})
+MATCH p=(src:Agent)-[:WROTE]->(bad:Write)<-[:DERIVED_FROM*0..8]-(w:Write {id:$write})
+        -[:ON]->(:Field)<-[:ON]-(later:Write)<-[:WROTE]-(by:Agent)
+WHERE src.name = i.agent AND bad.seq >= i.since_seq AND later.seq > w.seq AND by.name <> 'unwind'
+  AND NOT EXISTS { MATCH (i)-[:TAINTED]->(later) }
+RETURN [n IN nodes(p) | coalesce(n.name, n.key, n.id + ' ' + n.field + '=' + n.new)] AS why
+ORDER BY length(p) LIMIT 1
+```
+Observed for `w00852`: `pricer-v2 -> w00851 price_quote -> w00852 status=escalated -> ticket:2.status ->
+w01194 status=triaged -> triage`. The reviewer sees the whole reason in one line: `triage` set the
+status later from clean inputs, so restoring the old value would erase its work.
+
+A fourth pattern, tested but not in the demo store: with two incidents, the writes tainted by **both**,
+each with its own path back to its bad agent (`test_two_incident_overlap_one_query`).
 
 ### Why not audit tables, event sourcing, data lineage or agent memory?
 Each covers one piece. Audit tables and event sourcing record **who wrote what**, but not what each

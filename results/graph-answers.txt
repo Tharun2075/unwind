@@ -1,0 +1,32 @@
+Graph answers from unwind.rl (relate v1.5.0, read-only), incident INC-pricer-v2
+
+== review-queue: relate -d unwind.rl --read-only --csv --param iid=INC-pricer-v2 "$(cat unwind/queries/review-queue.cypher)"
+Review queue ranked by damage: for each REVIEW verdict, how many later writes were derived from it.
+write,field,reason,downstream
+w00852,status,later-good-write,19
+w00828,price_quote,outside-edit,7
+w00926,status,later-good-write,5
+w00752,price_quote,outside-edit,2
+w00721,price_quote,outside-edit,1
+w00762,price_quote,outside-edit,1
+w00789,price_quote,outside-edit,0
+w00902,status,later-good-write,0
+w01019,status,later-good-write,0
+w01027,linked_ticket,depends-on-deleted,0
+w01039,linked_ticket,depends-on-deleted,0
+w01095,price_quote,outside-edit,0
+
+== contamination: relate -d unwind.rl --read-only --csv --param iid=INC-pricer-v2 "$(cat unwind/queries/contamination.cypher)"
+Agent contamination map: per agent, the shortest and longest taint chain from the bad agent's writes, and how many of its writes are tainted.
+agent,first_hop,deepest_hop,tainted_writes,all_writes
+summarizer,1,6,42,81
+sla-watch,1,5,39,83
+owner-bot,1,6,33,74
+dedup,1,1,4,4
+triage,2,7,22,114
+
+== why-path: relate -d unwind.rl --read-only --csv --param iid=INC-pricer-v2 --param write=w00852 "$(cat unwind/queries/why-path.cypher)"
+Why is this write in REVIEW? One path: bad agent -> its bad write -> ... -> this write -> the field -> the later untainted write -> the agent that made it.
+why
+"[""pricer-v2"", ""w00851 price_quote=69313.47"", ""w00852 status=escalated"", ""ticket:2.status"", ""w01194 status=triaged"", ""triage""]"
+

@@ -1,4 +1,36 @@
 {
+ "agent_contamination": {
+  "dedup": {
+   "all_writes": 4,
+   "deepest_hop": 1,
+   "first_hop": 1,
+   "tainted_writes": 4
+  },
+  "owner-bot": {
+   "all_writes": 74,
+   "deepest_hop": 6,
+   "first_hop": 1,
+   "tainted_writes": 33
+  },
+  "sla-watch": {
+   "all_writes": 83,
+   "deepest_hop": 5,
+   "first_hop": 1,
+   "tainted_writes": 39
+  },
+  "summarizer": {
+   "all_writes": 81,
+   "deepest_hop": 6,
+   "first_hop": 1,
+   "tainted_writes": 42
+  },
+  "triage": {
+   "all_writes": 114,
+   "deepest_hop": 7,
+   "first_hop": 2,
+   "tainted_writes": 22
+  }
+ },
  "backup_restore_would_destroy_good_writes": 216,
  "backup_restore_would_destroy_human_edits": 10,
  "bad_agent": "pricer-v2",
@@ -21,6 +53,20 @@
  "records_touched_directly": 86,
  "restore_writes": 181,
  "reverts_applied": 270,
+ "review_downstream": {
+  "w00721": 1,
+  "w00752": 2,
+  "w00762": 1,
+  "w00789": 0,
+  "w00828": 7,
+  "w00852": 19,
+  "w00902": 0,
+  "w00926": 5,
+  "w01019": 0,
+  "w01027": 0,
+  "w01039": 0,
+  "w01095": 0
+ },
  "review_reasons": {
   "depends-on-deleted": 2,
   "later-good-write": 4,
