@@ -79,3 +79,34 @@ $ git status --porcelain (must be empty)
 tree clean: yes
 steps_seconds: 43
 exit: 0
+
+## macOS run with Python 3.11, Quick start order (fresh clone, make venv from requirements.lock)
+date: 2026-12-05T01:56Z
+commit: c1d40396435c6f285a097ea82d5cef5aec868284
+os: macOS 26.4.1 arm64
+python: Python 3.11.17
+note: python3 on PATH points at Homebrew python3.11 for this run (make venv calls python3).
+$ make venv
+venv_python: Python 3.11.17
+$ make demo
+Next: unwind review INC-pricer-v2   |   unwind explain <write-id>   |   relate -d unwind.rl "MATCH ()-[v:VERDICT]->() RETURN v.kind, count(*)"
+Total demo time 1.5 s; wrote results/stats.json, results/demo-output.txt and results/timing.json
+$ git status --porcelain (must be empty)
+(empty)
+$ make relate-check
+OK: matches results/stats.json
+$ make test
+25 passed in 10.51s
+$ make faults
+scenario               | expected                                                               | got                                                                    | result
+-----------------------+------------------------------------------------------------------------+------------------------------------------------------------------------+-------
+later good write       | bad=REVIEW:later-good-write; good=KEEP; t1.price=320.0                 | bad=REVIEW:later-good-write; good=KEEP; t1.price=320.0                 | PASS
+two fields of one row  | price=REVERT*; status=REVIEW:later-good-write; t1.price=300.0; t1.s... | price=REVERT*; status=REVIEW:later-good-write; t1.price=300.0; t1.s... | PASS
+two-hop dependency     | hops=0,1,2; verdicts=REVERT*,REVERT*,REVERT*; values=300.0,new,desk... | hops=0,1,2; verdicts=REVERT*,REVERT*,REVERT*; values=300.0,new,desk... | PASS
+two bad actors P and Q | shared write tainted by=INC-pricer-v2,INC-quoter-x; undo P applied=... | shared write tainted by=INC-pricer-v2,INC-quoter-x; undo P applied=... | PASS
+delete with cascade    | delete=REVERT*; t2 restored=True; t2.price=300.0; relink=REVIEW:dep... | delete=REVERT*; t2 restored=True; t2.price=300.0; relink=REVIEW:dep... | PASS
+edit from outside      | bad=REVIEW:outside-edit; t1.price=450.0; control=REVERT*; t2.price=... | bad=REVIEW:outside-edit; t1.price=450.0; control=REVERT*; t2.price=... | PASS
+6/6 scenarios pass
+$ git status --porcelain (must be empty)
+(empty)
+steps_seconds: 30
