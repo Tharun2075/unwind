@@ -101,6 +101,20 @@ Output (the bad price and the note built on it are reverted; the good note stays
 Imports: `from unwind.recorder import Recorder` and `from unwind.engine import Engine`. A write is
 linked to every value the same agent read earlier in the same task (`begin_task` starts a new one).
 
+## How it works
+![Architecture: agents write through the Recorder into the SQLite app DB and the Relate store unwind.rl; the Engine runs the taint Cypher, stores verdicts and puts old values back by compare-and-set; the CLI, Neo4j Browser and MCP open the same unwind.rl](docs/architecture.png)
+
+1. **Record.** Agents read and write the shared table through the `Recorder`. Each write goes to the
+   SQLite row and, as a `Write` node, to the Relate store `unwind.rl`, linked by `DERIVED_FROM` to every
+   value the same agent read earlier in the task.
+2. **Investigate.** The `Engine` runs one taint Cypher query (below) and stores the result as
+   `TAINTED {hops, via}` and `VERDICT` edges in the same store.
+3. **Undo.** Each REVERT puts the old value back only if the field still holds the bad value
+   (compare-and-set); everything else goes to the review queue.
+4. **Read it anywhere.** `unwind`, the `relate` CLI, Neo4j Browser and an MCP client all open the same file.
+
+`tools/render_arch.py` draws this figure in BRAND.lock colours (`pip install -e ".[docs]"` first).
+
 ## Why a graph
 Every write reachable from the bad agent's writes (at `seq >= $since`) by following `DERIVED_FROM`
 backwards, with the shortest path kept as evidence (`hops`, `via`):
