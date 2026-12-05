@@ -17,13 +17,14 @@ anthropic = ["anthropic"]
 openai = ["openai"]
 test = ["pytest"]
 mcp = ["mcp"]
+sqlalchemy = ["sqlalchemy>=2"]
 docs = ["networkx>=3", "matplotlib>=3.8"]
 
 [project.scripts]
 unwind = "unwind.cli:main"
 
 [tool.setuptools]
-packages = ["unwind"]
+packages = ["unwind", "unwind.adapters"]
 
 [tool.setuptools.package-data]
 unwind = ["queries/*.cypher"]

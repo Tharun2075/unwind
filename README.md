@@ -102,6 +102,22 @@ Output (the bad price and the note built on it are reverted; the good note stays
 Imports: `from unwind.recorder import Recorder` and `from unwind.engine import Engine`. A write is
 linked to every value the same agent read earlier in the same task (`begin_task` starts a new one).
 
+### Already on SQLAlchemy? Three lines
+`pip install "unwind[sqlalchemy]"`, then keep your ORM code as it is (`examples/sqlalchemy_adopt.py`,
+run by `tests/test_adopt.py`, prints the same output as above):
+```python
+rec = Recorder("shop.db", "shop.rl", table="orders", prefix="order")  # a provenance file beside your DB
+track(Session, rec)                                                    # Session = your sessionmaker
+agent = lambda name: Session(info={"agent": name})                     # one agent per session
+with agent("pricer") as s:
+    s.get(Order, 1).price = "0.01"; s.commit()
+```
+What it records: one transaction is one task; every row the session loads from the tracked table counts
+as reads of all its columns; ORM attribute changes and `session.delete()` become writes when the
+transaction commits (a rollback records nothing); sessions without `info["agent"]` are ignored.
+What it does not record: INSERTs, Core / `text()` / bulk `update()` statements, other tables, and
+databases other than SQLite (undo writes back through the recorder's own SQLite connection).
+
 ## How it works
 ![Architecture: agents write through the Recorder into the SQLite app DB and the Relate store unwind.rl; the Engine runs the taint Cypher, stores verdicts and puts old values back by compare-and-set; the CLI, Neo4j Browser and MCP open the same unwind.rl](docs/architecture.png)
 

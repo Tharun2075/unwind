@@ -129,15 +129,29 @@ class Recorder:
     # ------------------------------------------------------------------ API
     def read(self, agent: str, record_id, field: str):
         """Return the current value and record which Write produced it (if any)."""
-        self._ensure_task(agent)
         value = self.current(record_id, field)
-        last = self._last.get(field_key(self.prefix, record_id, field))
+        self.note_read(agent, record_id, field, value)
+        return None if value is ABSENT else value
+
+    def note_read(self, agent: str, record_id, field: str, value):
+        """Record that ``agent`` saw ``value`` in a field it read itself (adapters use this)."""
+        self._ensure_task(agent)
+        last = self._last.get(field_key(self.prefix, record_id, self._col(field)))
         # Only attribute the read to a recorded write if the value still is that
         # write's value; otherwise it came from an outside edit (or the seed).
         if last is not None and _same(last[1], value):
             if last[0] not in self._reads[agent]:
                 self._reads[agent].append(last[0])
-        return None if value is ABSENT else value
+
+    def note_write(self, agent: str, record_id, field: str, old, new, model: str = None) -> str:
+        """Record a field change the caller already made in the table (adapters use this)."""
+        self._ensure_task(agent)
+        return self._record(agent, "SET", record_id, self._col(field), old=old, new=new, model=model)
+
+    def note_delete(self, agent: str, record_id, row: dict, model: str = None) -> str:
+        """Record a row delete the caller already made; ``row`` is the full row before it."""
+        self._ensure_task(agent)
+        return self._record(agent, "DELETE", record_id, "*", row=row, model=model)
 
     def write(self, agent: str, record_id, field: str, value, model: str = None) -> str:
         self._ensure_task(agent)
