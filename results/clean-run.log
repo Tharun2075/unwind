@@ -1,0 +1,36 @@
+# Unwind clean-run proof
+date_utc: 2026-12-05T00:49:23Z
+os: macOS 26.4.1 arm64
+commit: 27cef37313557a2d6451581c77635ef38ee6d499
+cloned_head: 27cef37313557a2d6451581c77635ef38ee6d499
+python: Python 3.15.2
+note: local Python is 3.15.2; CI pins 3.11. Steps: fresh git clone, make venv (requirements.lock), make demo, clean-tree check, make test, make faults, make relate-check.
+$ make venv
+relate-db: 1.5.0
+installed_from_lock: 50 packages
+$ make demo
+Store unwind.rl: content fingerprint 136b50adebc12c50 (same graph as the committed file, kept byte for byte)
+Next: unwind review INC-pricer-v2   |   unwind explain <write-id>   |   relate -d unwind.rl "MATCH ()-[v:VERDICT]->() RETURN v.kind, count(*)"
+Total demo time 1.5 s; wrote results/stats.json, results/demo-output.txt and results/timing.json
+$ git status --porcelain (must be empty)
+tree clean: yes
+$ make test
+17 passed in 7.67s
+$ make faults
+-----------------------+------------------------------------------------------------------------+------------------------------------------------------------------------+-------
+later good write       | bad=REVIEW:later-good-write; good=KEEP; t1.price=320.0                 | bad=REVIEW:later-good-write; good=KEEP; t1.price=320.0                 | PASS
+two fields of one row  | price=REVERT*; status=REVIEW:later-good-write; t1.price=300.0; t1.s... | price=REVERT*; status=REVIEW:later-good-write; t1.price=300.0; t1.s... | PASS
+two-hop dependency     | hops=0,1,2; verdicts=REVERT*,REVERT*,REVERT*; values=300.0,new,desk... | hops=0,1,2; verdicts=REVERT*,REVERT*,REVERT*; values=300.0,new,desk... | PASS
+two bad actors P and Q | shared write tainted by=INC-pricer-v2,INC-quoter-x; undo P applied=... | shared write tainted by=INC-pricer-v2,INC-quoter-x; undo P applied=... | PASS
+delete with cascade    | delete=REVERT*; t2 restored=True; t2.price=300.0; relink=REVIEW:dep... | delete=REVERT*; t2 restored=True; t2.price=300.0; relink=REVIEW:dep... | PASS
+edit from outside      | bad=REVIEW:outside-edit; t1.price=450.0; control=REVERT*; t2.price=... | bad=REVIEW:outside-edit; t1.price=450.0; control=REVERT*; t2.price=... | PASS
+6/6 scenarios pass
+$ make relate-check
+relate -d unwind.rl --read-only "MATCH ()-[v:VERDICT]->() RETURN v.kind AS kind, count(*) AS n ORDER BY kind"
+KEEP 216 / REVERT 270 / REVIEW 12
+OK: matches results/stats.json
+relate_cli: relate
+$ git status --porcelain (must be empty)
+tree clean: yes
+steps_seconds: 12
+exit: 0
