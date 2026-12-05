@@ -54,7 +54,7 @@ def _cell(v, maxw):
 def _open(a, clock=None):
     if not os.path.exists(a.db):
         sys.exit(f"unwind: {a.db} not found (run `unwind demo` first, or pass --db)")
-    rec = Recorder(a.db, a.graph, clock=clock)
+    rec = Recorder(a.db, a.graph, table=a.table, prefix=a.prefix, clock=clock)
     return rec, Engine(rec)
 
 
@@ -259,12 +259,13 @@ def cmd_review(a):
                         ",".join(r["also"] or [])))
         for ln in fmt_table(tbl, maxw=40):
             out(ln)
-        dangling = rec.db.execute(
-            f"SELECT t.id, t.linked_ticket FROM {rec.table} t LEFT JOIN {rec.table} x ON x.id = t.linked_ticket "
-            f"WHERE t.linked_ticket IS NOT NULL AND x.id IS NULL ORDER BY t.id").fetchall()
+        lf, key = eng.link_field, rec.key_col
+        dangling = [] if lf not in rec.data_cols else rec.db.execute(
+            f"SELECT t.{key}, t.{lf} FROM {rec.table} t LEFT JOIN {rec.table} x ON x.{key} = t.{lf} "
+            f"WHERE t.{lf} IS NOT NULL AND x.{key} IS NULL ORDER BY t.{key}").fetchall()
         if dangling:
-            out(f"Dangling links (point at a ticket that does not exist): "
-                + ", ".join(f"ticket {d[0]} -> {d[1]}" for d in dangling))
+            out(f"Dangling links (point at a {rec.prefix} that does not exist): "
+                + ", ".join(f"{rec.prefix} {d[0]} -> {d[1]}" for d in dangling))
     finally:
         rec.close()
 
@@ -315,6 +316,8 @@ def main(argv=None):
     p.add_argument("--version", action="version", version=f"unwind {__version__}")
     p.add_argument("--db", default="tickets.db", help="target SQLite database (default tickets.db)")
     p.add_argument("--graph", default="unwind.rl", help="Relate provenance store (default unwind.rl)")
+    p.add_argument("--table", default=None, help="table the store records (default: as saved in the store, else tickets)")
+    p.add_argument("--prefix", default=None, help="record key prefix (default: as saved in the store, else ticket)")
     p.add_argument("--results", default="results", help="results folder next to --db (default results)")
     sub = p.add_subparsers(dest="cmd", required=True)
 

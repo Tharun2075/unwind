@@ -43,22 +43,36 @@ def _utc_now():
 
 
 class Recorder:
-    def __init__(self, target_db: str, graph_path: str, table: str = "tickets",
-                 prefix: str = "ticket", window: str = "task", clock=None):
+    def __init__(self, target_db: str, graph_path: str, table: str = None,
+                 prefix: str = None, window: str = "task", clock=None):
         if window not in ("task", "write"):
             raise ValueError("window must be 'task' or 'write'")
-        self.table = table
-        self.prefix = prefix
         self.window = window
         self.clock = clock or _utc_now
+        self.gdb = g.connect(graph_path)
+        # The store remembers which table it records (one (:Config) node), so later
+        # commands (`unwind review`, `undo`) need no --table. Default: tickets/ticket.
+        cfg = g.rows(self.gdb, "MATCH (c:Config) RETURN c.table AS table, c.prefix AS prefix")
+        if cfg:
+            for name, given, stored in (("table", table, cfg[0]["table"]), ("prefix", prefix, cfg[0]["prefix"])):
+                if given is not None and given != stored:
+                    self.gdb.close()
+                    raise ValueError(f"{graph_path} records {name} {stored!r}, not {given!r}")
+            table, prefix = cfg[0]["table"], cfg[0]["prefix"]
+        else:
+            table, prefix = table or "tickets", prefix or "ticket"
+        self.table = table
+        self.prefix = prefix
         self.db = sqlite3.connect(target_db, isolation_level=None)
         self.db.row_factory = sqlite3.Row
         self.columns = [r[1] for r in self.db.execute(f"PRAGMA table_info({table})")]
         if not self.columns:
+            self.gdb.close()
             raise ValueError(f"table {table!r} not found in {target_db}")
+        if not cfg:
+            self.gdb.execute("CREATE (:Config {table: $t, prefix: $p})", {"t": table, "p": prefix})
         self.key_col = self.columns[0]
         self.data_cols = self.columns[1:]
-        self.gdb = g.connect(graph_path)
         self._buf_writes = []
         self._buf_edges = []      # (src, dst) DERIVED_FROM
         self._buf_undid = []      # (restore_id, undone_id)

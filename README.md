@@ -46,7 +46,7 @@ git clone <this repo> unwind && cd unwind
 python3 -m venv .venv && .venv/bin/pip install -e '.[test]'   # Python >= 3.9, one runtime dependency: relate-db==1.5.0
 make demo           # generate the synthetic run, investigate pricer-v2, undo, print the scoreboard (~1 s)
 make faults         # six fault scenarios, PASS/FAIL table
-make test           # pytest (15 tests)
+make test           # pytest (17 tests)
 make relate-check   # open unwind.rl with the official relate CLI v1.5.0 and count verdicts
 ```
 `make relate-check` uses a `relate` v1.5.0 already on your PATH, or downloads the official
@@ -120,6 +120,7 @@ from the query above, run on `unwind.rl` (`pip install -e ".[docs]"` first).
 (:Write)-[:DERIVED_FROM]->(:Write)              the writer had read the value the target wrote
 (:Write {kind:'RESTORE'})-[:UNDID]->(:Write)     written by unwind itself (agent "unwind")
 (:Incident {id, agent, since_seq, max_hops})-[:TAINTED {hops, via}]->(:Write)
+(:Config {table, prefix})                       which table the store records, so `unwind review` needs no flag
 (:Incident)-[:VERDICT {kind, reason, applied, field, restore_to, expected, later_*, also_tainted_by}]->(:Write)
 ```
 `kind` is SET, DELETE or RESTORE. A DELETE touches every field of its row.
@@ -146,7 +147,7 @@ Undo is idempotent: a second run applies nothing.
 | `unwind faults` | the six fault scenarios |
 | `unwind stats [--agent A]` | ground-truth scoreboard, also written to `results/stats.json` |
 
-Global options: `--db tickets.db --graph unwind.rl --results results`. Colour only on a terminal; `NO_COLOR=1` turns it off, `UNWIND_THEME=light` picks the light palette. Every printed value has control characters escaped (`\x1b` prints as text), so data in the table cannot drive your terminal.
+Global options: `--db tickets.db --graph unwind.rl --results results`, and `--table` / `--prefix` (only needed for a store made before the table was saved in it; otherwise read from the store). Colour only on a terminal; `NO_COLOR=1` turns it off, `UNWIND_THEME=light` picks the light palette. Every printed value has control characters escaped (`\x1b` prints as text), so data in the table cannot drive your terminal.
 
 ## Measured results (seed 7, `make demo`, this repo's `results/stats.json`)
 ```

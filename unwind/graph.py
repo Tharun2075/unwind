@@ -7,6 +7,7 @@ Graph model (a contract, documented in README):
   (:Write {kind:'RESTORE'})-[:UNDID]->(:Write)   written by unwind undo itself
   (:Incident {id, agent, since_seq, max_hops, created})-[:TAINTED {hops, via}]->(:Write)
   (:Incident)-[:VERDICT {kind, reason, applied, restore_to, ...}]->(:Write)
+  (:Config {table, prefix})              the table this store records (written once by Recorder)
 """
 import relate
 

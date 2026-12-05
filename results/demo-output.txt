@@ -80,5 +80,5 @@ Good writes a full backup restore would destroy     | 216
 Human edits a full backup restore would destroy     | 10
 Deepest taint chain (hops)                          | 7
 
-Store unwind.rl: content fingerprint d104dbe00ce8f650
+Store unwind.rl: content fingerprint 136b50adebc12c50
 Next: unwind review INC-pricer-v2   |   unwind explain <write-id>   |   relate -d unwind.rl "MATCH ()-[v:VERDICT]->() RETURN v.kind, count(*)"
