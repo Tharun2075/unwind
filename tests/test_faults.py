@@ -274,7 +274,7 @@ def test_why_path_names_the_conflicting_later_write(world):
         assert any(p.startswith(q["write"] + " ") for p in path)
 
 
-def test_committed_graph_answers_match_stats_and_cli():
+def test_committed_graph_answers_match_stats_and_cli(tmp_path):
     """results/graph-answers.txt (relate CLI output) carries the numbers in results/stats.json."""
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     s = json.load(open(os.path.join(root, "results", "stats.json")))
@@ -286,13 +286,9 @@ def test_committed_graph_answers_match_stats_and_cli():
     rl = os.path.join(root, ".bin", "relate")
     if not os.path.exists(rl):
         pytest.skip("relate CLI not in ./.bin (make relate-check downloads it)")
-    out = os.path.join(root, "build", "graph-answers.check.txt") if os.path.isdir(os.path.join(root, "build")) \
-        else None
-    if out is None:
-        pytest.skip("no build/ folder for the CLI re-run")
+    out = str(tmp_path / "graph-answers.check.txt")
     subprocess.run(["sh", "scripts/graph-answers.sh", "unwind.rl", out], cwd=root, check=True, capture_output=True)
     assert open(out).read() == txt
-    os.remove(out)
 
 
 def test_two_incident_overlap_one_query(tmp_path):
