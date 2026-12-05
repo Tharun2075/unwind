@@ -141,3 +141,59 @@ edit from outside      | bad=REVIEW:outside-edit; t1.price=450.0; control=REVERT
 $ git status --porcelain (must be empty)
 (empty)
 steps_seconds: 35
+
+## macOS run with Python 3.11, Quick start order (fresh clone, make venv from requirements.lock)
+date: 2026-12-05T07:59Z
+commit: 9b0e4ceb65de252e320513792242f3f2e60b8631
+os: macOS 26.4.1 arm64
+python: Python 3.11.17
+note: python3 on PATH points at Homebrew python3.11 for this run (make venv calls python3).
+$ make venv
+venv_python: Python 3.11.17
+$ make demo
+Next: unwind review INC-pricer-v2   |   unwind explain <write-id>   |   relate -d unwind.rl "MATCH ()-[v:VERDICT]->() RETURN v.kind, count(*)"
+Total demo time 1.8 s; wrote results/stats.json, results/demo-output.txt and results/timing.json
+$ git status --porcelain (must be empty)
+(empty)
+$ make relate-check
+OK: matches results/stats.json
+$ make test
+26 passed in 15.20s
+$ make faults
+scenario               | expected                                                               | got                                                                    | result
+-----------------------+------------------------------------------------------------------------+------------------------------------------------------------------------+-------
+later good write       | bad=REVIEW:later-good-write; good=KEEP; t1.price=320.0                 | bad=REVIEW:later-good-write; good=KEEP; t1.price=320.0                 | PASS
+two fields of one row  | price=REVERT*; status=REVIEW:later-good-write; t1.price=300.0; t1.s... | price=REVERT*; status=REVIEW:later-good-write; t1.price=300.0; t1.s... | PASS
+two-hop dependency     | hops=0,1,2; verdicts=REVERT*,REVERT*,REVERT*; values=300.0,new,desk... | hops=0,1,2; verdicts=REVERT*,REVERT*,REVERT*; values=300.0,new,desk... | PASS
+two bad actors P and Q | shared write tainted by=INC-pricer-v2,INC-quoter-x; undo P applied=... | shared write tainted by=INC-pricer-v2,INC-quoter-x; undo P applied=... | PASS
+delete with cascade    | delete=REVERT*; t2 restored=True; t2.price=300.0; relink=REVIEW:dep... | delete=REVERT*; t2 restored=True; t2.price=300.0; relink=REVIEW:dep... | PASS
+edit from outside      | bad=REVIEW:outside-edit; t1.price=450.0; control=REVERT*; t2.price=... | bad=REVIEW:outside-edit; t1.price=450.0; control=REVERT*; t2.price=... | PASS
+6/6 scenarios pass
+$ git status --porcelain (must be empty)
+(empty)
+steps_seconds: 45
+
+## Linux container run, Quick start order (docker python:3.11-slim, fresh clone, make venv from requirements.lock)
+date: 2026-12-05T08:00Z
+commit: 9b0e4ceb65de252e320513792242f3f2e60b8631
+Unable to find image 'python:3.11-slim' locally
+3.11-slim: Pulling from library/python
+5116872f7b28: Download complete
+9ec0efe708b8: Download complete
+Digest: sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34
+Status: Image is up to date for python:3.11-slim
+os: Debian GNU/Linux 13 (trixie) aarch64
+python: Python 3.11.18
+$ make demo
+Next: unwind review INC-pricer-v2   |   unwind explain <write-id>   |   relate -d unwind.rl "MATCH ()-[v:VERDICT]->() RETURN v.kind, count(*)"
+Total demo time 5.1 s; wrote results/stats.json, results/demo-output.txt and results/timing.json
+tree after demo: 0 changed files
+$ make relate-check
+OK: matches results/stats.json
+$ make test
+26 passed in 45.62s
+$ make faults
+6/6 scenarios pass
+tree after all: 0 changed files
+exit: 0
+steps_seconds: 109 (includes apt-get install make curl git)

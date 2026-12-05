@@ -1,4 +1,4 @@
-# brand-check run on commit 11dfa36e107af82135c386adfc2cb42c636eaac6 (2026-12-05T01:22:51Z)
+# brand-check run on commit 9b0e4ceb65de252e320513792242f3f2e60b8631 (2026-12-05T08:02:23Z)
 # command: brand-check . --lock docs/brand/BRAND.lock --exclude .venv --exclude .bin
 # exit: 0
-brand-check: PASS blast-radius v1 (26 files, 319 colour literals, 0.13s)
+brand-check: PASS blast-radius v1 (26 files, 319 colour literals, 0.14s)
