@@ -22,7 +22,7 @@ from matplotlib import font_manager  # noqa: E402
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from unwind import graph  # noqa: E402
 
-# BRAND.lock blast-radius v1, light theme and chart palette (generated/tokens.json), verbatim.
+# docs/brand/BRAND.lock v1, light theme and chart palette (generated/tokens.json), verbatim.
 BG, INK, MUTED, LINE = "#F7F5EF", "#14120F", "#5C574D", "#8F887A"
 SURFACE = "#FDFCF9"
 CHART = ["#464C24", "#C68153", "#4F6D8C", "#8A4242", "#B8962E"]

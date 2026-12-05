@@ -1,0 +1,56 @@
+{
+  "app": "blast-radius",
+  "kind": "SELL",
+  "status": "approved",
+  "version": 1,
+  "approved_by": "chair:study-look:/Users/thar/.workflow/scratch/contests/relate-by-neo4j-hackathon/LOOK.md",
+  "approved_at": "",
+  "method_run": "/Users/thar/.workflow/scratch/contests/relate-by-neo4j-hackathon/LOOK.md",
+  "lane": {
+    "accent": "#464C24",
+    "highlight": "#C68153"
+  },
+  "light": {
+    "bg": "#F7F5EF",
+    "surface": "#FDFCF9",
+    "ink": "#14120F",
+    "muted": "#5C574D",
+    "line": "#8F887A",
+    "accent": "#464C24",
+    "tint": "#E8EAD9",
+    "highlight": "#C68153",
+    "success": "#2E6B3A",
+    "warn": "#8A5A00",
+    "error": "#A3261E"
+  },
+  "dark": {
+    "bg": "#13110E",
+    "surface": "#1C1915",
+    "ink": "#EDE8DF",
+    "muted": "#A39D90",
+    "line": "#6B655A",
+    "accent": "#B5BE6A",
+    "tint": "#23261A",
+    "highlight": "#DDA07A",
+    "success": "#7CC98A",
+    "warn": "#E0B45A",
+    "error": "#F08A80"
+  },
+  "chart": [
+    "#464C24",
+    "#C68153",
+    "#4F6D8C",
+    "#8A4242",
+    "#B8962E"
+  ],
+  "type": {
+    "display": "Instrument Serif",
+    "body": "Geist",
+    "mono": "Geist Mono"
+  },
+  "motion": {},
+  "print": {},
+  "allow_external": [],
+  "tolerance_de00": 1.0,
+  "notes": "Verified 2026-12-04 with colorcheck.py: ink/bg 17.15:1 Lc 99.3; accent/bg 8.3:1 Lc 84.8; white on accent 9.05:1; line/bg 3.23:1; dark ink/bg 15.45:1; dark accent/bg 9.46:1; accent min dE00 vs all LANES.md lanes 10.9, highlight 12.2; chart pairwise dE00 >= 18.2. Highlight #C68153 on light bg is 2.89:1: a mark colour, never text. Dark accent/highlight are tints of the lane, not new lanes. Fonts all OFL 1.1."
+}

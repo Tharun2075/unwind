@@ -22,7 +22,7 @@ Built on [Relate](https://pypi.org/project/relate-db/) 1.5.0, the embedded graph
 Several AI agents share one database. One agent goes bad (here: `pricer-v2` after a redeploy as
 `pricer-v2.1-rc` writes absurd price quotes). Other agents then *read* those bad values and write
 new values based on them. Unwind records every write and every read in a Relate graph, finds the
-full blast radius with one Cypher query, and undoes it safely.
+full reach of the damage with one Cypher query, and undoes it safely.
 
 What sets it apart from tools that only detect, explain, or restore files:
 1. **It repairs shared database rows.** It writes the old values back into the live table (SQLite here), field by field.

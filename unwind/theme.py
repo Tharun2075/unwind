@@ -1,6 +1,6 @@
 """All terminal colour lives here, one place.
 
-Colours are copied verbatim from the brand lock (BRAND.lock app=blast-radius v=1,
+Colours are copied verbatim from the brand lock (docs/brand/BRAND.lock v=1,
 lock-sha256 ea130025fc3b...). Never invent or tweak a colour here; change the lock.
 Colour is used only when stdout is a TTY and NO_COLOR is not set.
 UNWIND_THEME=light picks the light palette (default: dark, most terminals).
