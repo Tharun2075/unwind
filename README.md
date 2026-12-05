@@ -434,7 +434,7 @@ Unwind itself is MIT (see LICENSE).
 - Unwind only sees reads that go through its recorder. Reads made outside it are invisible.
 - Tested with one process per store; concurrent writers were not tested.
 - The output is information to help a person decide, not advice; REVIEW items need a human.
-- AI-assisted development: built with Claude Code.
+- AI-assisted development: built with Claude Code. The demo video voice-over and music were generated with ElevenLabs (commercial-use plan).
 
 ## What existed before the hackathon
 Nothing. All code, data and text in this repo were written from 2026-12-04 onward, for the
