@@ -55,9 +55,11 @@ make venv          # .venv with the exact versions in requirements.lock (all ext
                     # or: python3 -m venv .venv && .venv/bin/pip install -e '.[test]'  (Python >= 3.11, one runtime dependency: relate-db==1.5.0)
 make demo           # generate the synthetic run, investigate pricer-v2, undo, print the scoreboard (~1 s)
 make faults         # six fault scenarios, PASS/FAIL table
-make test           # pytest (17 tests)
+make test           # pytest (24 tests)
 make relate-check   # open unwind.rl with the official relate CLI v1.5.0 and count verdicts
 ```
+![The make demo scoreboard: 1200 writes, 142 by the bad agent, 282 tainted found by one Cypher query (140 second-hand), precision and recall 1.0, 270 reverts applied, 0 good writes changed](docs/scoreboard.png)
+
 `make relate-check` uses a `relate` v1.5.0 already on your PATH, or downloads the official
 v1.5.0 release binary for your OS into `./.bin` and checks its SHA-256 first. Expected output:
 ```
