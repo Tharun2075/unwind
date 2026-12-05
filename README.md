@@ -76,8 +76,9 @@ relate -d unwind.rl --read-only "MATCH (i:Incident)-[t:TAINTED]->(w:Write) RETUR
 content as the committed ones, and timings go to the git-ignored `results/timing.json`.
 
 Tested on: macOS 26.4 arm64 (Apple M2 Ultra, Python 3.11.17) and a fresh clone in Linux
-(`python:3.11-slim` container, aarch64, Python 3.11.18): `pip install -e '.[test]' && make demo && make test && make relate-check`
-took 35 s in total including `apt-get install make curl git` (demo 2 s, tests 20 s), with the tree clean afterwards.
+(`python:3.11-slim` container, aarch64, Python 3.11.18): `make venv && make demo && make test && make faults && make relate-check`
+took 80 s in total including `apt-get install make curl git`, 17 tests and 6/6 faults passing, with the tree clean afterwards
+(full log: `results/clean-run.log`).
 
 ## Adopt it in 10 lines
 Route your agents' reads and writes through a `Recorder`; when one goes bad, investigate and undo.

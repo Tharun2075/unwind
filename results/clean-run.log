@@ -34,3 +34,20 @@ $ git status --porcelain (must be empty)
 tree clean: yes
 steps_seconds: 12
 exit: 0
+
+## Linux container run (docker python:3.11-slim, fresh clone, make venv from requirements.lock)
+date: 2026-12-05T00:57:28Z
+os: Debian GNU/Linux 13 (trixie) aarch64
+python: Python 3.11.18
+commit: 46e0292
+Store unwind.rl: content fingerprint 136b50adebc12c50 (same graph as the committed file, kept byte for byte)
+Next: unwind review INC-pricer-v2   |   unwind explain <write-id>   |   relate -d unwind.rl "MATCH ()-[v:VERDICT]->() RETURN v.kind, count(*)"
+Total demo time 4.4 s; wrote results/stats.json, results/demo-output.txt and results/timing.json
+tree after demo: 0 changed files
+17 passed in 36.22s
+edit from outside      | bad=REVIEW:outside-edit; t1.price=450.0; control=REVERT*; t2.price=... | bad=REVIEW:outside-edit; t1.price=450.0; control=REVERT*; t2.price=... | PASS
+6/6 scenarios pass
+KEEP 216 / REVERT 270 / REVIEW 12
+OK: matches results/stats.json
+tree after all: 0 changed files
+total: 80 s
