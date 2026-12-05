@@ -51,3 +51,31 @@ KEEP 216 / REVERT 270 / REVIEW 12
 OK: matches results/stats.json
 tree after all: 0 changed files
 total: 80 s
+
+## macOS run with Python 3.11 (fresh clone, make venv from requirements.lock)
+date_utc: 2026-12-05T01:20:49Z
+os: macOS 26.4.1 arm64
+commit: dd7c9959e2b569f7a89eb1550e58b55daae54836
+cloned_head: dd7c9959e2b569f7a89eb1550e58b55daae54836
+python: Python 3.11.17
+note: make venv calls python3, so it ran with PATH=<dir where python3 -> /opt/homebrew/bin/python3.11>:$PATH; make test is run again after make relate-check because the graph-answers CLI test skips until ./.bin/relate exists
+$ make venv
+venv_python: Python 3.11.17
+relate-db: 1.5.0
+$ make demo
+Total demo time 1.7 s; wrote results/stats.json, results/demo-output.txt and results/timing.json
+$ git status --porcelain (must be empty)
+tree clean: yes
+$ make test
+23 passed, 1 skipped in 11.38s
+$ make faults
+6/6 scenarios pass
+$ make relate-check
+KEEP 216 / REVERT 270 / REVIEW 12
+OK: matches results/stats.json
+$ make test (again, ./.bin/relate now present)
+24 passed in 10.16s
+$ git status --porcelain (must be empty)
+tree clean: yes
+steps_seconds: 43
+exit: 0
