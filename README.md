@@ -50,7 +50,7 @@ The naive filter misses all **140 second-hand writes**: values other agents wrot
 
 ## Quick start
 ```bash
-git clone <this repo> unwind && cd unwind
+git clone https://github.com/Tharun2075/unwind.git && cd unwind
 make venv          # .venv with the exact versions in requirements.lock (all extras + pytest), then unwind itself
                     # or: python3 -m venv .venv && .venv/bin/pip install -e '.[test]'  (Python >= 3.11, one runtime dependency: relate-db==1.5.0)
 make demo           # generate the synthetic run, investigate pricer-v2, undo, print the scoreboard and graph answers (~1 s)
