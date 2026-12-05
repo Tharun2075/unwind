@@ -105,7 +105,7 @@ Imports: `from unwind.recorder import Recorder` and `from unwind.engine import E
 linked to every value the same agent read earlier in the same task (`begin_task` starts a new one).
 
 ### Already on SQLAlchemy? Three lines
-`pip install "unwind[sqlalchemy]"`, then keep your ORM code as it is (`examples/sqlalchemy_adopt.py`,
+`pip install -e ".[sqlalchemy]"` in your clone (unwind is not on PyPI), then keep your ORM code as it is (`examples/sqlalchemy_adopt.py`,
 run by `tests/test_adopt.py`, prints the same output as above):
 ```python
 rec = Recorder("shop.db", "shop.rl", table="orders", prefix="order")  # a provenance file beside your DB
