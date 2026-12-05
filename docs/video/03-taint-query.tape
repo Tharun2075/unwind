@@ -6,7 +6,7 @@ Set Shell "bash"
 Set FontFamily "Geist Mono"
 Set FontSize 16
 Set Width 1920
-Set Height 1080
+Set Height 840  # bottom 240 px of the 1080 frame stays empty for the burned-in captions
 Set Padding 40
 Set Framerate 30
 Set TypingSpeed 8ms
