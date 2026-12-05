@@ -4,8 +4,8 @@ Rule-based by default. With ``--llm`` and a key in the environment it asks a mod
 for a 3-line plain-English explanation of the same facts. No key, no SDK or any
 API error -> the rule-based text, never an exception.
 
-Env: ANTHROPIC_API_KEY (preferred) or OPENAI_API_KEY; model from UNWIND_MODEL
-(BLASTRADIUS_MODEL is accepted too). Defaults: claude-opus-5-5 for Anthropic;
+Env: ANTHROPIC_API_KEY (preferred) or OPENAI_API_KEY; model from UNWIND_MODEL.
+Defaults: claude-opus-5-5 for Anthropic;
 for OpenAI set UNWIND_MODEL yourself (fallback gpt-4o-mini).
 """
 import os
@@ -76,7 +76,7 @@ def rule_text(f):
 
 
 def _model():
-    return os.environ.get("UNWIND_MODEL") or os.environ.get("BLASTRADIUS_MODEL")
+    return os.environ.get("UNWIND_MODEL")
 
 
 def llm_text(f, rule):

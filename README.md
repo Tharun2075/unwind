@@ -52,7 +52,7 @@ The naive filter misses all **140 second-hand writes**: values other agents wrot
 ```bash
 git clone <this repo> unwind && cd unwind
 make venv          # .venv with the exact versions in requirements.lock (all extras + pytest), then unwind itself
-                    # or: python3 -m venv .venv && .venv/bin/pip install -e '.[test]'  (Python >= 3.9, one runtime dependency: relate-db==1.5.0)
+                    # or: python3 -m venv .venv && .venv/bin/pip install -e '.[test]'  (Python >= 3.11, one runtime dependency: relate-db==1.5.0)
 make demo           # generate the synthetic run, investigate pricer-v2, undo, print the scoreboard (~1 s)
 make faults         # six fault scenarios, PASS/FAIL table
 make test           # pytest (17 tests)
