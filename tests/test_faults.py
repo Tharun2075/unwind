@@ -294,6 +294,34 @@ def test_committed_graph_answers_match_stats_and_cli(tmp_path):
     assert open(out).read() == txt
 
 
+def test_demo_graph_answers_block_matches_stats():
+    """The graph-answers block in the committed demo output carries the numbers in results/stats.json,
+    between the scoreboard and the store fingerprint line (parsed here without the demo's formatter)."""
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    s = json.load(open(os.path.join(root, "results", "stats.json")))
+    lines = open(os.path.join(root, "results", "demo-output.txt")).read().splitlines()
+    start = next(i for i, ln in enumerate(lines) if ln.startswith("Graph answers (Cypher path patterns"))
+    end = next(i for i, ln in enumerate(lines) if ln.startswith("Store unwind.rl: content fingerprint"))
+    assert lines.index(next(ln for ln in lines if ln.startswith("Deepest taint chain"))) < start < end
+    block = lines[start:end]
+    assert block == cli.graph_answers_block(s) + [""]
+    assert len(block) <= 17
+    cells = [[c.strip() for c in ln.split("|")] for ln in block if "|" in ln and not ln.startswith("-")]
+    review = [c for c in cells if c[0] in s["review_downstream"]]
+    top = sorted(s["review_downstream"].items(), key=lambda kv: (-kv[1], kv[0]))[:3]
+    assert [(c[0], int(c[1])) for c in review] == top
+    by_time = sorted(s["review_downstream"])
+    assert [c[2] for c in review] == [f"{by_time.index(w) + 1} of {len(by_time)}" for w, _ in top]
+    contam = {c[0]: c for c in cells if c[0] in s["agent_contamination"]}
+    assert set(contam) == set(s["agent_contamination"])
+    for a, m in s["agent_contamination"].items():
+        assert contam[a][1:] == [str(m["first_hop"]), str(m["deepest_hop"]),
+                                 f"{m['tainted_writes']} / {m['all_writes']}"], a
+    assert s["why_path"]["write"] == top[0][0]
+    assert block[-2] == "  " + " -> ".join(s["why_path"]["path"])
+    assert s["why_path"]["path"][0] == s["bad_agent"]
+
+
 def test_two_incident_overlap_one_query(tmp_path):
     """Writes tainted by two incidents, each with its own path back to its bad agent, in one query."""
     b = faults.Box(folder=str(tmp_path))

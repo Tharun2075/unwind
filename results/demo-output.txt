@@ -80,5 +80,21 @@ Good writes a full backup restore would destroy     | 216
 Human edits a full backup restore would destroy     | 10
 Deepest taint chain (hops)                          | 7
 
+Graph answers (Cypher path patterns on unwind.rl; every row: make graph-answers)
+REVIEW write (unwind review order) | downstream writes | place if sorted by time
+-----------------------------------+-------------------+------------------------
+w00852                             | 19                | 6 of 12
+w00828                             | 7                 | 5 of 12
+w00926                             | 5                 | 8 of 12
+agent      | first hop | deepest hop | tainted / all writes since seq 703
+-----------+-----------+-------------+-----------------------------------
+summarizer | 1         | 6           | 42 / 81
+sla-watch  | 1         | 5           | 39 / 83
+owner-bot  | 1         | 6           | 33 / 74
+dedup      | 1         | 1           | 4 / 4
+triage     | 2         | 7           | 22 / 114
+Why w00852 is in REVIEW (one path, why-path.cypher):
+  pricer-v2 -> w00851 price_quote=69313.47 -> w00852 status=escalated -> ticket:2.status -> w01194 status=triaged -> triage
+
 Store unwind.rl: content fingerprint 136b50adebc12c50
 Next: unwind review INC-pricer-v2   |   unwind explain <write-id>   |   relate -d unwind.rl "MATCH ()-[v:VERDICT]->() RETURN v.kind, count(*)"

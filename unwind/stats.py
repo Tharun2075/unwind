@@ -55,6 +55,7 @@ def compute(rec, eng, truth, agent=None, iid=None):
     tp = len(found & bad)
     prec = tp / len(found) if found else 0.0
     rcl = tp / len(bad) if bad else 1.0
+    queue = answers.review_queue(c, iid)
     return {
         "incident": iid, "bad_agent": agent, "since_seq": since, "max_hops": mh,
         "total_writes": total,
@@ -81,10 +82,13 @@ def compute(rec, eng, truth, agent=None, iid=None):
         "backup_restore_would_destroy_good_writes": len(good_after),
         "backup_restore_would_destroy_human_edits": len(truth.get("human_edits", [])),
         # path-pattern answers (unwind/queries/*.cypher), same text `make graph-answers` runs
-        "review_downstream": {r["write"]: r["downstream"] for r in answers.review_queue(c, iid)},
+        "review_downstream": {r["write"]: r["downstream"] for r in queue},
         "agent_contamination": {r["agent"]: {k: r[k] for k in ("first_hop", "deepest_hop", "tainted_writes",
                                                                 "all_writes")}
                                 for r in answers.contamination(c, iid)},
+        # why the top of the review queue is there: one path, bad agent -> ... -> the later write's agent
+        "why_path": {"write": queue[0]["write"], "path": answers.why_path(c, iid, queue[0]["write"])}
+        if queue else None,
     }
 
 
@@ -122,6 +126,30 @@ ROWS = [
     ("Human edits a full backup restore would destroy", "backup_restore_would_destroy_human_edits"),
     ("Deepest taint chain (hops)", "max_hop"),
 ]
+
+
+def review_order(s):
+    """REVIEW writes as `unwind review` and review-queue.cypher list them: most downstream writes
+    first, ties by write id (= seq order)."""
+    return sorted(s["review_downstream"].items(), key=lambda kv: (-kv[1], kv[0]))
+
+
+def contamination_order(s):
+    """Agents as contamination.cypher orders them: first hop, then most tainted writes."""
+    return sorted(s["agent_contamination"].items(), key=lambda kv: (kv[1]["first_hop"], -kv[1]["tainted_writes"], kv[0]))
+
+
+def graph_answer_tables(s, top=3):
+    """The demo's graph-answers block, built only from stats.json keys (review_downstream,
+    agent_contamination, why_path), so the printed numbers cannot drift from the file."""
+    q = review_order(s)
+    by_time = sorted(w for w, _ in q)
+    review = [("REVIEW write (unwind review order)", "downstream writes", "place if sorted by time")]
+    review += [(w, n, f"{by_time.index(w) + 1} of {len(q)}") for w, n in q[:top]]
+    contam = [("agent", "first hop", "deepest hop", f"tainted / all writes since seq {s['since_seq']}")]
+    contam += [(a, m["first_hop"], m["deepest_hop"], f"{m['tainted_writes']} / {m['all_writes']}")
+               for a, m in contamination_order(s)]
+    return review, contam
 
 
 def _get(s, k):

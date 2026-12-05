@@ -91,5 +91,16 @@
   "KEEP": 216,
   "REVERT": 270,
   "REVIEW": 12
+ },
+ "why_path": {
+  "path": [
+   "pricer-v2",
+   "w00851 price_quote=69313.47",
+   "w00852 status=escalated",
+   "ticket:2.status",
+   "w01194 status=triaged",
+   "triage"
+  ],
+  "write": "w00852"
  }
 }

@@ -137,6 +137,9 @@ def cmd_demo(a):
     tq = f"Taint query time, median of 7: {timing['taint_query_ms_median']} ms (results/timing.json, not committed)"
     out(tq, saved=False)
     out("")
+    for ln in graph_answers_block(s, out.colour):
+        out(ln)
+    out("")
     out(f"Store {a.graph}: content fingerprint {new_fp[:16]}"
         + (" (same graph as the committed file, kept byte for byte)" if kept else ""),
         saved=f"Store {a.graph}: content fingerprint {new_fp[:16]}")
@@ -150,6 +153,24 @@ def cmd_demo(a):
     stats.save(timing, os.path.join(rdir, "timing.json"))
     out(f"Total demo time {timing['total_s']:.1f} s; wrote {a.results}/stats.json, {a.results}/demo-output.txt "
         f"and {a.results}/timing.json")
+
+
+def graph_answers_block(s, colour=False):
+    """Path-pattern answers (unwind/queries/*.cypher), printed from the stats dict that becomes
+    results/stats.json, so the demo and the file always agree."""
+    review, contam = stats.graph_answer_tables(s)
+    lines = [paint("Graph answers (Cypher path patterns on unwind.rl; every row: make graph-answers)",
+                   "title", colour)]
+    lines += fmt_table(review, maxw=60)
+    lines += fmt_table(contam, maxw=60)
+    why = s.get("why_path")
+    if why and why["path"]:
+        hops = [safe(p) for p in why["path"]]
+        hops = [paint(h, "bad" if i == 0 else "review" if h.startswith(why["write"] + " ") else None, colour)
+                for i, h in enumerate(hops)]
+        lines.append(f"Why {why['write']} is in {paint('REVIEW', 'review', colour)} (one path, why-path.cypher):")
+        lines.append("  " + " -> ".join(hops))
+    return lines
 
 
 def store_fingerprint(path):

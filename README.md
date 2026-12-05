@@ -53,12 +53,12 @@ The naive filter misses all **140 second-hand writes**: values other agents wrot
 git clone <this repo> unwind && cd unwind
 make venv          # .venv with the exact versions in requirements.lock (all extras + pytest), then unwind itself
                     # or: python3 -m venv .venv && .venv/bin/pip install -e '.[test]'  (Python >= 3.11, one runtime dependency: relate-db==1.5.0)
-make demo           # generate the synthetic run, investigate pricer-v2, undo, print the scoreboard (~1 s)
+make demo           # generate the synthetic run, investigate pricer-v2, undo, print the scoreboard and graph answers (~1 s)
 make faults         # six fault scenarios, PASS/FAIL table
 make relate-check   # open unwind.rl with the official relate CLI v1.5.0 and count verdicts
-make test           # pytest (25 tests; the CLI re-run test uses the relate binary relate-check found)
+make test           # pytest (26 tests; the CLI re-run test uses the relate binary relate-check found)
 ```
-![The make demo scoreboard: 1200 writes, 142 by the bad agent, 282 tainted found by one Cypher query (140 second-hand), precision and recall 1.0, 270 reverts applied, 0 good writes changed](docs/scoreboard.png)
+![The make demo scoreboard: 1200 writes, 142 by the bad agent, 282 tainted found by one Cypher query (140 second-hand), precision and recall 1.0, 270 reverts applied, 0 good writes changed; then the graph answers: review queue led by w00852 with 19 downstream writes, the contamination map per agent and the why-path of w00852](docs/scoreboard.png)
 
 `make relate-check` uses a `relate` v1.5.0 already on your PATH, or downloads the official
 v1.5.0 release binary for your OS into `./.bin` and checks its SHA-256 first. Expected output:
@@ -178,8 +178,10 @@ The closure is not what the graph adds here. What it adds in this entry:
 ### Questions the graph answers in one query
 `make graph-answers` runs three path queries from `unwind/queries/` with the official
 `relate -d unwind.rl --read-only` and writes the output to `results/graph-answers.txt`. The numbers are
-also in `results/stats.json` (`review_downstream`, `agent_contamination`); `tests/test_faults.py` checks
-each one against a plain Python walk of the same edges.
+also in `results/stats.json` (`review_downstream`, `agent_contamination`, `why_path`); `tests/test_faults.py` checks
+each one against a plain Python walk of the same edges. `make demo` prints a short version after the
+scoreboard (top 3 of the review queue, the contamination map, the why-path of the top item), built from
+the same `stats.json` values; a test checks that block against the file.
 
 **1. Which REVIEW item should a human look at first?** Rank each REVIEW verdict by how many later writes
 were derived from it:
@@ -217,7 +219,7 @@ WHERE src.name = i.agent AND bad.seq >= i.since_seq AND later.seq > w.seq AND by
 RETURN [n IN nodes(p) | coalesce(n.name, n.key, n.id + ' ' + n.field + '=' + n.new)] AS why
 ORDER BY length(p) LIMIT 1
 ```
-Observed for `w00852`: `pricer-v2 -> w00851 price_quote -> w00852 status=escalated -> ticket:2.status ->
+Observed for `w00852`: `pricer-v2 -> w00851 price_quote=69313.47 -> w00852 status=escalated -> ticket:2.status ->
 w01194 status=triaged -> triage`. The reviewer sees the whole reason in one line: `triage` set the
 status later from clean inputs, so restoring the old value would erase its work.
 
@@ -297,6 +299,22 @@ Bad values still live after undo (all in REVIEW)    | 2
 Good writes a full backup restore would destroy     | 216
 Human edits a full backup restore would destroy     | 10
 Deepest taint chain (hops)                          | 7
+
+Graph answers (Cypher path patterns on unwind.rl; every row: make graph-answers)
+REVIEW write (unwind review order) | downstream writes | place if sorted by time
+-----------------------------------+-------------------+------------------------
+w00852                             | 19                | 6 of 12
+w00828                             | 7                 | 5 of 12
+w00926                             | 5                 | 8 of 12
+agent      | first hop | deepest hop | tainted / all writes since seq 703
+-----------+-----------+-------------+-----------------------------------
+summarizer | 1         | 6           | 42 / 81
+sla-watch  | 1         | 5           | 39 / 83
+owner-bot  | 1         | 6           | 33 / 74
+dedup      | 1         | 1           | 4 / 4
+triage     | 2         | 7           | 22 / 114
+Why w00852 is in REVIEW (one path, why-path.cypher):
+  pricer-v2 -> w00851 price_quote=69313.47 -> w00852 status=escalated -> ticket:2.status -> w01194 status=triaged -> triage
 ```
 Taint by hop: 142 / 103 / 23 / 5 / 3 / 2 / 3 / 1 writes at hop 0 to 7. The taint query takes
 about 4 ms (median of 7 runs on an Apple M2 Ultra; written to `results/timing.json`, not committed,
