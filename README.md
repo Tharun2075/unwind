@@ -16,6 +16,8 @@ Measured on the demo run (seed 7, `results/stats.json`).
 
 Built on [Relate](https://pypi.org/project/relate-db/) 1.5.0, the embedded graph database from Neo4j.
 
+**Demo video (1 min 46 s):** https://youtu.be/5A4dDKwSVu8
+
 ## Who is this for
 - Teams that run several coding or ops agents that all write to **one shared database** (tickets, orders, CRM rows, config tables).
 - The on-call engineer after an agent incident, who has to answer "what did it break, what else trusted it, and what can I safely put back?"
