@@ -77,8 +77,8 @@ relate -d unwind.rl --read-only "MATCH (i:Incident)-[t:TAINTED]->(w:Write) RETUR
 `make demo` leaves the git tree clean: the regenerated `tickets.db` and `unwind.rl` have the same
 content as the committed ones, and timings go to the git-ignored `results/timing.json`.
 
-Tested on: a fresh clone on macOS 26.4.1 arm64 with Python 3.11.17 (commit c1d4039, Quick start order: `make venv`,
-demo, relate-check, 25 tests passed and 0 skipped, 6/6 faults, tree clean, 30 s) and in Linux (`python:3.11-slim` container, aarch64, Python 3.11.18,
+Tested on: a fresh clone on macOS 26.4.1 arm64 with Python 3.11.17 (commit 1993522, Quick start order: `make venv`,
+demo, relate-check, 26 tests passed and 0 skipped, 6/6 faults, tree clean, 35 s) and in Linux (`python:3.11-slim` container, aarch64, Python 3.11.18,
 commit 46e0292: the same steps took 80 s including `apt-get install make curl git`, 17 tests at that commit)
 (full log: `results/clean-run.log`).
 
