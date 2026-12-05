@@ -1,6 +1,10 @@
+<p align="center"><img src="docs/logo-mark.svg" width="112" alt="Unwind logo"></p>
+
 # Unwind
 
 **When one AI agent goes bad, Unwind undoes its writes to your shared database, and every write other agents built on them, without touching good work.**
+
+![unwind investigate: the taint tree of pricer-v2 grows hop by hop, 282 tainted writes from hop 0 to hop 7](docs/demo.gif)
 
 Built on [Relate](https://pypi.org/project/relate-db/) 1.5.0, the embedded graph database from Neo4j.
 
@@ -101,6 +105,13 @@ RETURN w.id AS write, length(shortest) - 1 AS hops,
 ```
 `max_hops` (default 8) is formatted into the text after an integer check, because Relate 1.5.0
 does not accept parameters in variable-length bounds (see NOTES-relate-quirks.md).
+
+One real path from the demo store, the deepest of the 282: `pricer-v2`'s price write `w00851` reaches
+`triage`'s write `w00858` in 7 hops through `sla-watch` and `summarizer`. Each write is coloured by its
+verdict (`w00852` is REVIEW, `later-good-write`; the other seven REVERT). `tools/render_graph.py` draws it
+from the query above, run on `unwind.rl` (`pip install -e ".[docs]"` first).
+
+![One real 7-hop taint path: Agent, Write, Field and Record nodes, DERIVED_FROM edges, verdict colours](docs/taint-graph.png)
 
 ## Graph model
 ```
@@ -204,6 +215,10 @@ RETURN b.name AS agent, a.name AS trusted, count(*) AS tainted_writes ORDER BY t
 Query 1 returns 3 paths of 4 hops (12 nodes); query 2 returns the 12 REVIEW items; query 3's top
 rows are `sla-watch` and `summarizer` trusting `pricer-v2` (35 each), then `owner-bot` (29).
 All three also run in the CLI: `relate -d unwind.rl --read-only "<query>"`.
+
+Query 1 in the hosted Neo4j Browser, connected to `relate serve` on the demo store:
+
+![Neo4j Browser showing query 1: 3 taint paths, 12 nodes (3 Agent, 9 Write), 13 relationships](docs/neo4j-browser.png)
 
 ## Ask it from an AI agent (MCP)
 `relate serve` is also an MCP server. Add it to any MCP client (Claude Code, Claude Desktop, an IDE):
