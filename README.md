@@ -55,8 +55,8 @@ make venv          # .venv with the exact versions in requirements.lock (all ext
                     # or: python3 -m venv .venv && .venv/bin/pip install -e '.[test]'  (Python >= 3.11, one runtime dependency: relate-db==1.5.0)
 make demo           # generate the synthetic run, investigate pricer-v2, undo, print the scoreboard (~1 s)
 make faults         # six fault scenarios, PASS/FAIL table
-make test           # pytest (24 tests)
 make relate-check   # open unwind.rl with the official relate CLI v1.5.0 and count verdicts
+make test           # pytest (25 tests; the CLI re-run test uses the relate binary relate-check found)
 ```
 ![The make demo scoreboard: 1200 writes, 142 by the bad agent, 282 tainted found by one Cypher query (140 second-hand), precision and recall 1.0, 270 reverts applied, 0 good writes changed](docs/scoreboard.png)
 
@@ -119,6 +119,8 @@ as reads of all its columns; ORM attribute changes and `session.delete()` become
 transaction commits (a rollback records nothing); sessions without `info["agent"]` are ignored.
 What it does not record: INSERTs, Core / `text()` / bulk `update()` statements, other tables, and
 databases other than SQLite (undo writes back through the recorder's own SQLite connection).
+`track()` refuses `expire_on_commit=False`: such a session reuses values cached in an earlier
+transaction without loading them, so the read behind a write would be missed.
 
 ## How it works
 ![Architecture: agents write through the Recorder into the SQLite app DB and the Relate store unwind.rl; the Engine runs the taint Cypher, stores verdicts and puts old values back by compare-and-set; the CLI, Neo4j Browser and MCP open the same unwind.rl](docs/architecture.png)

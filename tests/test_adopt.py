@@ -61,3 +61,29 @@ def test_sqlalchemy_rollback_and_untracked_session_leave_nothing(tmp_path):
     assert [(r["a"], r["k"]) for r in rows] == [("pricer", "DELETE")]
     assert '"note": "manual"' in rows[0]["row"] and '"price": "10.00"' in rows[0]["row"]
     rec.close()
+
+
+def test_sqlalchemy_refuses_expire_on_commit_false(tmp_path):
+    """A session that keeps values cached across commits would hide the read behind a write: refused."""
+    pytest = __import__("pytest")
+    pytest.importorskip("sqlalchemy")
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.orm import sessionmaker
+    from unwind.adapters.sqlalchemy import track
+    from unwind.recorder import Recorder
+
+    db = tmp_path / "t.db"
+    eng = create_engine(f"sqlite:///{db}")
+    with eng.begin() as c:
+        c.execute(text("CREATE TABLE orders (id INTEGER PRIMARY KEY, price TEXT, note TEXT)"))
+    rec = Recorder(str(db), str(tmp_path / "t.rl"), table="orders", prefix="order")
+    with pytest.raises(ValueError, match="expire_on_commit"):
+        track(sessionmaker(eng, expire_on_commit=False), rec)
+    Session = sessionmaker(eng)
+    track(Session, rec)
+    with Session(info={"agent": "pricer"}, expire_on_commit=False) as s:   # per-session override
+        with pytest.raises(ValueError, match="expire_on_commit"):
+            s.execute(text("SELECT 1"))
+    with Session(info={"agent": "pricer"}) as s:                            # the default still works
+        s.execute(text("SELECT 1"))
+    rec.close()

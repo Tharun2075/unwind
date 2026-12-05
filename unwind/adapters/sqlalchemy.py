@@ -7,6 +7,8 @@
 Captured: every row of ``rec.table`` the session loads through the ORM (each loaded column counts as
 read by the session's agent), every changed column of those objects and every ORM delete. Writes are
 recorded when the transaction commits; a rolled-back flush leaves nothing. One transaction is one task.
+Refused: sessions with ``expire_on_commit=False``. They reuse values cached in an earlier
+transaction without loading them again, so a write built on a bad value would go unrecorded.
 Not captured: INSERTs (new rows), Core or ``text()`` UPDATE/DELETE statements, bulk ``update()`` /
 ``delete()``, other tables, and values the agent got some other way. SQLite only (the Recorder and the
 undo use ``sqlite3`` on the same file).
@@ -16,10 +18,14 @@ from sqlalchemy.orm import Mapper
 
 _REC = "unwind_recorder"
 _PENDING = "unwind_pending"
+_NO_EXPIRE = ("unwind: expire_on_commit=False is not supported; a value cached in an earlier transaction "
+              "is reused without a load, so the read behind a write would be missed")
 
 
 def track(session_factory, rec, agent_key: str = "agent"):
     """Listen on ``session_factory``; sessions with ``info[agent_key]`` set are recorded into ``rec``."""
+    if getattr(session_factory, "kw", {}).get("expire_on_commit") is False:
+        raise ValueError(_NO_EXPIRE)
 
     def ours(session):
         return session is not None and session.info.get(_REC) is rec and session.info.get(agent_key)
@@ -41,6 +47,8 @@ def track(session_factory, rec, agent_key: str = "agent"):
 
     @event.listens_for(session_factory, "after_begin")
     def begin(session, transaction, connection):
+        if session.info.get(agent_key) and not session.expire_on_commit:
+            raise ValueError(_NO_EXPIRE)
         if session.info.get(agent_key) and session.info.get(_PENDING) is None:
             session.info[_REC] = rec
             session.info[_PENDING] = []

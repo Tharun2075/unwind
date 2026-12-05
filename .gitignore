@@ -11,3 +11,6 @@ dist/
 results/timing.json
 .bin/
 *.auth-token
+# made by examples/adopt.py and examples/sqlalchemy_adopt.py
+shop.db
+shop.rl

@@ -2,6 +2,7 @@
 undo never changes good work, and a compare-and-set miss goes to REVIEW."""
 import json
 import os
+import shutil
 import sqlite3
 import subprocess
 from collections import deque
@@ -283,9 +284,11 @@ def test_committed_graph_answers_match_stats_and_cli(tmp_path):
         assert any(ln.startswith(w + ",") and ln.endswith("," + str(n)) for ln in txt.splitlines()), w
     for a, m in s["agent_contamination"].items():
         assert f"{a},{m['first_hop']},{m['deepest_hop']},{m['tainted_writes']},{m['all_writes']}" in txt
-    rl = os.path.join(root, ".bin", "relate")
-    if not os.path.exists(rl):
-        pytest.skip("relate CLI not in ./.bin (make relate-check downloads it)")
+    found = [c for c in (os.environ.get("RELATE_BIN"), shutil.which("relate"), os.path.join(root, ".bin", "relate"))
+             if c and os.access(c, os.X_OK)
+             and subprocess.run([c, "--version"], capture_output=True, text=True).stdout.startswith("Relate v1.5.0")]
+    if not found:   # same lookup as scripts/graph-answers.sh
+        pytest.skip("no relate v1.5.0 in $RELATE_BIN, on PATH or in ./.bin (make relate-check downloads it)")
     out = str(tmp_path / "graph-answers.check.txt")
     subprocess.run(["sh", "scripts/graph-answers.sh", "unwind.rl", out], cwd=root, check=True, capture_output=True)
     assert open(out).read() == txt
