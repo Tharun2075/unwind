@@ -6,6 +6,12 @@
 
 ![unwind investigate: the taint tree of pricer-v2 grows hop by hop, 282 tainted writes from hop 0 to hop 7](docs/demo.gif)
 
+| found | found only second-hand | reverted | sent to review | good writes changed | deepest chain |
+|---|---|---|---|---|---|
+| **282** of 282 bad writes | **140** | **270** | **12** | **0** | **7** hops |
+
+Measured on the demo run (seed 7, `results/stats.json`).
+
 Built on [Relate](https://pypi.org/project/relate-db/) 1.5.0, the embedded graph database from Neo4j.
 
 ## Who is this for
@@ -92,7 +98,7 @@ Output (the bad price and the note built on it are reverted; the good note stays
 Imports: `from unwind.recorder import Recorder` and `from unwind.engine import Engine`. A write is
 linked to every value the same agent read earlier in the same task (`begin_task` starts a new one).
 
-## The taint query (the one place the graph matters)
+## Why a graph
 Every write reachable from the bad agent's writes (at `seq >= $since`) by following `DERIVED_FROM`
 backwards, with the shortest path kept as evidence (`hops`, `via`):
 ```cypher
@@ -105,6 +111,36 @@ RETURN w.id AS write, length(shortest) - 1 AS hops,
 ```
 `max_hops` (default 8) is formatted into the text after an integer check, because Relate 1.5.0
 does not accept parameters in variable-length bounds (see NOTES-relate-quirks.md).
+
+**Could SQL do this?** Yes. With a `reads(write_id, derived_from_id)` table, a recursive CTE
+computes the same closure and the same hop counts:
+```sql
+WITH RECURSIVE taint(id, hops) AS (
+  SELECT id, 0 FROM writes WHERE agent = 'pricer-v2' AND seq >= 703
+  UNION
+  SELECT r.write_id, t.hops + 1 FROM reads r JOIN taint t ON r.derived_from_id = t.id WHERE t.hops < 8
+)
+SELECT id, min(hops) FROM taint GROUP BY id;
+```
+The closure is not what the graph adds here. What it adds in this entry:
+- **Typed relationships.** `WROTE`, `ON`, `OF`, `DERIVED_FROM` and `UNDID` are named edges, so the
+  query above reads as the question itself; there is no join table per relationship to keep in sync.
+- **The result is stored next to the evidence.** Each investigation writes `TAINTED {hops, via}` and
+  `VERDICT {kind, reason, ...}` edges into the same `unwind.rl` file, from the incident to each write.
+  The verdict counts are one query away (`make relate-check` runs it with the official CLI).
+- **A "why" for every verdict.** `via` is the shortest path itself (`w00851 -> ... -> w00858`), so
+  "why was this reverted?" is answered by a path, not by re-running a recursion (picture below).
+- **One file, three readers.** The same `unwind.rl` opens in the `unwind` CLI, the `relate` CLI,
+  Neo4j Browser (`relate serve`, see below) and an AI agent over MCP, with no export step.
+
+### Why not audit tables, event sourcing, data lineage or agent memory?
+Each covers one piece. Audit tables and event sourcing record **who wrote what**, but not what each
+writer had **read**, so they cannot tell which of agent B's writes came from agent A's bad values.
+Data lineage tools track **table-to-table** pipelines, not one agent reading one field of one row.
+Agent memory stores what an agent knows, not what it changed in a shared database. Unwind joins three
+things none of them do together: **read taint across agents** (140 of the 282 bad writes were found
+only this way), **per-field compare-and-set repair** of the live table (0 good writes changed), and
+a **human review queue** for every field someone changed later (12 here).
 
 One real path from the demo store, the deepest of the 282: `pricer-v2`'s price write `w00851` reaches
 `triage`'s write `w00858` in 7 hops through `sla-watch` and `summarizer`. Each write is coloured by its
