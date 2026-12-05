@@ -1,0 +1,31 @@
+name: ci
+on:
+  push:
+  pull_request:
+jobs:
+  demo-test-faults:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install from the lockfile
+        run: make venv
+      - name: Demo (regenerates tickets.db, unwind.rl, results/)
+        run: make demo
+      - name: Tree is unchanged after the demo
+        run: git status --porcelain && test -z "$(git status --porcelain)"
+      - name: Tests
+        run: make test
+      - name: Fault scenarios
+        run: make faults
+      - name: Official relate CLI v1.5.0 (pinned, SHA-256 checked) reads unwind.rl
+        run: make relate-check
+      - name: Brand check (skipped when the tool is not installed)
+        run: |
+          if command -v brand-check >/dev/null; then
+            brand-check . --lock docs/brand/BRAND.lock --exclude .venv
+          else
+            echo "brand-check not installed here; last local run: docs/brand-check.txt"
+          fi

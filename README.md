@@ -2,6 +2,8 @@
 
 # Unwind
 
+[![ci](https://github.com/Tharun2075/unwind/actions/workflows/ci.yml/badge.svg)](https://github.com/Tharun2075/unwind/actions)
+
 **When one AI agent goes bad, Unwind undoes its writes to your shared database, and every write other agents built on them, without touching good work.**
 
 ![unwind investigate: the taint tree of pricer-v2 grows hop by hop, 282 tainted writes from hop 0 to hop 7](docs/demo.gif)
@@ -49,7 +51,8 @@ The naive filter misses all **140 second-hand writes**: values other agents wrot
 ## Quick start
 ```bash
 git clone <this repo> unwind && cd unwind
-python3 -m venv .venv && .venv/bin/pip install -e '.[test]'   # Python >= 3.9, one runtime dependency: relate-db==1.5.0
+make venv          # .venv with the exact versions in requirements.lock (all extras + pytest), then unwind itself
+                    # or: python3 -m venv .venv && .venv/bin/pip install -e '.[test]'  (Python >= 3.9, one runtime dependency: relate-db==1.5.0)
 make demo           # generate the synthetic run, investigate pricer-v2, undo, print the scoreboard (~1 s)
 make faults         # six fault scenarios, PASS/FAIL table
 make test           # pytest (17 tests)
